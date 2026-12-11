@@ -4942,7 +4942,8 @@ var DRV_RAIZ={};function drvRaiz(id){return DRV_RAIZ[id]||'validaciones';}
 async function drvPoligonos(){
   var items=(await drvList('validaciones')).filter(function(x){return x.folder;});items.forEach(function(x){DRV_RAIZ[x.id]='validaciones';});
   // Comas y Los Olivos: raíces extra de validaciones. Si el Apps Script aún no admite una, se sigue sin ella.
-  for(var raizExtra of ['validacionesComas','validacionesLosOlivos']){try{var extra=(await drvList(raizExtra)).filter(function(x){return x.folder;});extra.forEach(function(x){if(!DRV_RAIZ[x.id])DRV_RAIZ[x.id]=raizExtra;});items=items.concat(extra.filter(function(x){return !items.some(function(y){return y.id===x.id;});}));}catch(e){}}
+  // Los Olivos: solo carpetas <pol> (9 dígitos); fuera Reportes_validacion_grafico_<pol>.
+  for(var raizExtra of ['validacionesComas','validacionesLosOlivos']){try{var extra=(await drvList(raizExtra)).filter(function(x){return x.folder&&(raizExtra!=='validacionesLosOlivos'||/^\d{9}$/.test(x.name));});extra.forEach(function(x){if(!DRV_RAIZ[x.id])DRV_RAIZ[x.id]=raizExtra;});items=items.concat(extra.filter(function(x){return !items.some(function(y){return y.id===x.id;});}));}catch(e){}}
   items.sort(function(a,b){return a.name.localeCompare(b.name);});
   if(!items.length)throw new Error('La carpeta de validaciones está vacía.');
   return items;
