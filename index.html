@@ -4259,6 +4259,9 @@ function c2rows(){
       if(e.report==='ING'&&(!map||c2reports(map).indexOf('ING')<0))return false;
       if(e.type==='cell'&&/bien com/i.test(stripAccents(String(e.field||'')))){var a=txt(e.before).trim(),b=txt(e.after).trim();if((!a&&/^0+([.,]0+)?$/.test(b))||(!b&&/^0+([.,]0+)?$/.test(a)))return false;}
       if(e.report==='CON'&&c2campo(e.field)==='areaverificada'&&!areaContext(e))return false;
+      /* LOGICA_LOS_OLIVOS 0.6 / QA5: la fecha se evalúa por año. Si solo cambió el mes (mismo año) no cuenta: ADVERTENCIA a resolver. */
+      if(e.type==='cell'&&/fecha/i.test(String(e.field||''))){var ym=function(v){var m=txt(v).match(/(\d{4})-(\d{1,2})|(\d{1,2})\/(\d{4})|\d{1,2}\/(\d{1,2})\/(\d{4})/);return !m?'':m[1]?m[1]+'-'+(+m[2]):m[4]?m[4]+'-'+(+m[3]):m[6]+'-'+(+m[5]);};
+        var ya=ym(e.before),yd=ym(e.after);if(ya&&yd&&ya!==yd&&ya.slice(0,4)===yd.slice(0,4)){if(attribution)addNote('ADVERTENCIA: solo cambió el mes de '+e.field+' ('+e.before+' → '+e.after+'); no cuenta como cambio, resolver');return false;}}
       var owner=claimant(e);
       if((row.state==='NO APLICA'||row.state==='OTRO CAMBIO')&&owner){if(attribution)addNote('cambio de '+e.field+' atribuido a '+owner.row.validator);return false;}
       if(row.state==='OTRO CAMBIO'&&e.report!=='CRC'&&(!map||c2reports(map).indexOf(e.report)<0))return false;
@@ -4344,9 +4347,6 @@ function c2rows(){
       if(!lotIdx)lotIdx=c2lotIndex(BOARD_(),events);
       var otraAviso=c2otraUnidad(lotIdx,lotKey,code,function(e){return allowed(e,false)&&e.type==='cell'&&(c2inList(map.observados,e)||c2inList(map.relacionados,e));},[],floors,true);
       if(otraAviso)addNote('Aviso: también '+otraAviso.texto.charAt(0).toLowerCase()+otraAviso.texto.slice(1));}
-    /* QA5 10: la fecha se mira por año; si solo cambió el mes también cuenta, pero se marca. */
-    hits.concat(otros).forEach(function(e){if(e.type!=='cell'||!/fecha/i.test(String(e.field||'')))return;function ym(v){var m=txt(v).match(/(\d{4})-(\d{1,2})|(\d{1,2})\/(\d{4})|\d{1,2}\/(\d{1,2})\/(\d{4})/);return !m?'':m[1]?m[1]+'-'+(+m[2]):m[4]?m[4]+'-'+(+m[3]):m[6]+'-'+(+m[5]);}var a=ym(e.before),d=ym(e.after);
-      if(a&&d&&a!==d&&a.slice(0,4)===d.slice(0,4))addNote('Fecha: solo cambió el mes ('+e.before+' → '+e.after+')');});
     /* Referencia otras validaciones (columna del Excel del validador): solo aviso de revisión, nunca error. */
     if(row.referencia)addNote('Aviso · referencia otras validaciones: '+row.referencia.slice(0,200));
     if(status==='⚠ SIN CAMBIO EN SICUN'&&c2mapKey(row.validator)==='VAL_USO_CIIU'&&tfin&&tfin.cumple&&/\bR7\b/.test(tfin.txt))addNote('Sugerencia: debería ser NO APLICA (comercial no identificado no lleva CIIU)');

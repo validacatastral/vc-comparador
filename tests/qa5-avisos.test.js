@@ -17,3 +17,10 @@ assert.equal(r.result,'✔ VERIFICADO');assert.match(r.note,/referencia otras va
 r=cross(con([[K,'1','C','1990-01-01'],[K2,'1','C','1990-01-01']],[[K,'1','D','1990-01-01'],[K2,'1','E','1990-01-01']]),[{...techo,state:'APLICA'}])[0];
 assert.equal(r.result,'✔ VERIFICADO');assert.match(r.note,/Aviso: también cambió otra unidad del lote/);
 console.log('QA5 avisos: ok');
+// Solo cambió el mes (mismo año): no cuenta, queda ADVERTENCIA.
+r=cross(con([[K,'1','C','1990-01-01']],[[K,'1','C','1990-05-01']]),[{...techo,state:'APLICA'}])[0];
+assert.match(r.result,/SIN CAMBIO/);assert.match(r.note,/ADVERTENCIA: solo cambió el mes/);
+// Cambió el año: sí cuenta.
+r=cross(con([[K,'1','C','1990-01-01']],[[K,'1','C','1995-01-01']]),[{...techo,state:'OTRO CAMBIO'}])[0];
+assert.match(r.result,/CAMBI/);assert(!/solo cambió el mes/.test(r.note));
+console.log('QA5 mes/año: ok');

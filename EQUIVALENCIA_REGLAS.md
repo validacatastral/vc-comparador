@@ -449,6 +449,8 @@ Consenso con Rodrigo sobre la lógica de los informes QA5 (UE003). Todo lo nuevo
 | 7 | CRC reasignado: seguir al CRC nuevo, nunca error | Nota «Aviso: este CRC se reasignó · Renombrado → … (se evalúa en el CRC nuevo)». |
 | 8 | VAL_CRC por 23 dígitos | Ya vigente (el dígito 24 de control no cuenta). |
 | 9 | Posible falso error | Ya vigente como aviso. |
-| 10 | Vías y áreas son ruido salvo su validador u observación; fecha por año | Área Verificada ya filtrada. Nuevo: si en una fecha solo cambió el mes (mismo año) cuenta, con la nota «Fecha: solo cambió el mes». |
+| 10 | Vías y áreas son ruido salvo su validador u observación; fecha por año | Área Verificada ya filtrada. Nuevo (LOGICA_LOS_OLIVOS 0.6): la fecha se evalúa por año; si solo cambió el mes (mismo año) **no cuenta** y queda «ADVERTENCIA: solo cambió el mes … resolver». |
 
 **Referencia otras validaciones.** Si el Excel del validador trae la columna `REFERENCIA OTRAS VALIDACIONES` (cruce por CRC completo, o `(mismo lote)` por sector-manzana-lote), su texto se muestra en la nota como «Aviso · referencia otras validaciones: …». Es una referencia de revisión: no confirma ni descarta la fila.
+
+**Los Olivos (LOGICA_LOS_OLIVOS, 11-12-2026).** FI.31.02: si la línea se tocó cuenta; si no, NO APLICA (sin control de 2 m²). OTROS/OTROS, POSEEDOR y SUCESIÓN con escritura y sin partida siguen saliendo como pendientes (R6O, R2P, R2), igual que en el resto de distritos. Gráficos e IGN no entran al comparador.
