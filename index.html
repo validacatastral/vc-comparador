@@ -3920,7 +3920,7 @@ function c2read(wb,name){
     var state=find(/aplica\s*\/\s*no\s*aplica/i); if(state<0)state=headers.indexOf('estado');
     var revision=find(/^revision$/);
     var obs=find(/^(observacion|observaciones|obs)$/); if(obs<0&&state>=0&&state+1!==revision)obs=state+1;
-    var encargado=find(/^encargado$/);
+    var encargado=find(/^encargado$/), referencia=find(/^referencia otras validaciones/);
     var msg=find(/^val_/), piso=find(/^n.?\s*piso$/i), validator=c2val(sn), sheet={name:sn,validator:validator,rows:0,noState:state<0};
     if(state<0)file.totals.noState++;
     function index(names){return headers.findIndex(function(h){return names.indexOf(h)>=0;});}
@@ -3939,7 +3939,7 @@ function c2read(wb,name){
         else partial=construido;
       }
       var p=piso<0?'':c2clean(display(r,piso));if(/^\d+\.0+$/.test(p))p=String(parseInt(p,10));
-      file.rows.push({tecnico:c2technician(encargado<0?'':display(r,encargado),sn),polygon:file.polygon,sheet:sn,validator:validator,rawCode:code,partial:partial,idLote:idLote,numeric:numeric,piso:p,state:st,observation:observation,revision:revision<0?'':c2clean(display(r,revision)),message:msg<0?'':c2clean(display(r,msg)),noState:state<0,inicial:(function(){var o={},fin=Math.min.apply(null,[rawHead.length].concat([msg,state,obs].filter(function(i){return i>=0;})));for(var c=1;c<fin;c++)if(c!==revision&&rawHead[c])o[rawHead[c]]=c2clean(display(r,c));return o;})()});
+      file.rows.push({tecnico:c2technician(encargado<0?'':display(r,encargado),sn),polygon:file.polygon,sheet:sn,validator:validator,rawCode:code,partial:partial,idLote:idLote,numeric:numeric,piso:p,state:st,observation:observation,revision:revision<0?'':c2clean(display(r,revision)),message:msg<0?'':c2clean(display(r,msg)),referencia:referencia<0?'':c2clean(display(r,referencia)),noState:state<0,inicial:(function(){var o={},fin=Math.min.apply(null,[rawHead.length].concat([msg,state,obs].filter(function(i){return i>=0;})));for(var c=1;c<fin;c++)if(c!==revision&&rawHead[c])o[rawHead[c]]=c2clean(display(r,c));return o;})()});
     }
     file.sheets.push(sheet);
   });
@@ -4259,6 +4259,9 @@ function c2rows(){
       if(e.report==='ING'&&(!map||c2reports(map).indexOf('ING')<0))return false;
       if(e.type==='cell'&&/bien com/i.test(stripAccents(String(e.field||'')))){var a=txt(e.before).trim(),b=txt(e.after).trim();if((!a&&/^0+([.,]0+)?$/.test(b))||(!b&&/^0+([.,]0+)?$/.test(a)))return false;}
       if(e.report==='CON'&&c2campo(e.field)==='areaverificada'&&!areaContext(e))return false;
+      /* LOGICA_LOS_OLIVOS 0.6 / QA5: la fecha se evalúa por año. Si solo cambió el mes (mismo año) no cuenta: ADVERTENCIA a resolver. */
+      if(e.type==='cell'&&/fecha/i.test(String(e.field||''))){var ym=function(v){var m=txt(v).match(/(\d{4})-(\d{1,2})|(\d{1,2})\/(\d{4})|\d{1,2}\/(\d{1,2})\/(\d{4})/);return !m?'':m[1]?m[1]+'-'+(+m[2]):m[4]?m[4]+'-'+(+m[3]):m[6]+'-'+(+m[5]);};
+        var ya=ym(e.before),yd=ym(e.after);if(ya&&yd&&ya!==yd&&ya.slice(0,4)===yd.slice(0,4)){if(attribution)addNote('ADVERTENCIA: solo cambió el mes de '+e.field+' ('+e.before+' → '+e.after+'); no cuenta como cambio, resolver');return false;}}
       var owner=claimant(e);
       if((row.state==='NO APLICA'||row.state==='OTRO CAMBIO')&&owner){if(attribution)addNote('cambio de '+e.field+' atribuido a '+owner.row.validator);return false;}
       if(row.state==='OTRO CAMBIO'&&e.report!=='CRC'&&(!map||c2reports(map).indexOf(e.report)<0))return false;
@@ -4337,6 +4340,15 @@ function c2rows(){
       if(!lotIdx)lotIdx=c2lotIndex(BOARD_(),events);otra=c2otraUnidad(lotIdx,lotKey,code,row.state==='OTRO CAMBIO'?function(e){return e.type==='cell'&&allowed(e,false);}:function(e){return allowed(e,false)&&!!map&&e.type==='cell'&&(c2inList(map.observados,e)||c2inList(map.relacionados,e));},split.otroPiso,floors,neutralDV);
       if(otra)status=vanished&&!neutralDV?'✔ CAMBIÓ (CRC renombrado/eliminado)':row.state==='OTRO CAMBIO'?C2_OTRO_CAMBIO_LOTE:C2_OTRA_UNIDAD;}
     if(sigueMalAntes&&status==='⚠ SIN CAMBIO EN SICUN'){status=sigueMalAntes;addNote(notaIni);}
+    /* QA5: OTRO CAMBIO sin ningún cambio en SICUN → corresponde NO APLICA (solo sugerencia; no cambia el estado). */
+    if(status==='⚠ SIN CAMBIO EN SICUN'&&row.state==='OTRO CAMBIO')addNote('Sugerencia: debería ser NO APLICA (OTRO CAMBIO sin cambio en SICUN)');
+    /* QA5 4/5: aunque la fila ya tenga resultado, los cambios del dominio en otras unidades del lote se muestran como aviso (no cambian el estado). */
+    if(!otra&&code&&code.length===24&&map&&[0,1].indexOf(c2bucket(status))>=0&&BOARD_().some(function(c){return !!c.RES;})){
+      if(!lotIdx)lotIdx=c2lotIndex(BOARD_(),events);
+      var otraAviso=c2otraUnidad(lotIdx,lotKey,code,function(e){return allowed(e,false)&&e.type==='cell'&&(c2inList(map.observados,e)||c2inList(map.relacionados,e));},[],floors,true);
+      if(otraAviso)addNote('Aviso: también '+otraAviso.texto.charAt(0).toLowerCase()+otraAviso.texto.slice(1));}
+    /* Referencia otras validaciones (columna del Excel del validador): solo aviso de revisión, nunca error. */
+    if(row.referencia)addNote('Aviso · referencia otras validaciones: '+row.referencia.slice(0,200));
     if(status==='⚠ SIN CAMBIO EN SICUN'&&c2mapKey(row.validator)==='VAL_USO_CIIU'&&tfin&&tfin.cumple&&/\bR7\b/.test(tfin.txt))addNote('Sugerencia: debería ser NO APLICA (comercial no identificado no lleva CIIU)');
     if(split.otroPiso.length&&!(otra&&otra.otroPiso))addNote('otro piso cambió: '+c2cambiosTxt(split.otroPiso,3));
     var used=hits.concat(otros).filter(function(e){return e.type!=='crcmatch'||c2esDV(e);}), campos=c2bucket(status)===2?'':Array.from(new Set(used.map(function(e){return e.report+' · '+e.field;}))).join(' | ');
@@ -4346,7 +4358,7 @@ function c2rows(){
     var finalUso=tok||tfin; if(finalUso&&finalUso.notas)finalUso.notas.forEach(addNote);
     var primerCiiu=finalUso&&finalUso.esperado&&finalUso.esperado[0];
     var nivelFinal=finalUso&&!finalUso.cumple&&(c2bucket(status)===8||(c2bucket(status)===2&&paso3&&paso3.caso==='sigueMal'))?c2nivel(finalUso,c2grupoRegla(row)):'';
-    if(renNuevo)addNote('Renombrado → '+renNuevo.after);
+    if(renNuevo)addNote('Aviso: este CRC se reasignó · Renombrado → '+renNuevo.after+' (se evalúa en el CRC nuevo)');
     var resultadoSicun=pubResultadoSicun({resultadoSicun:status});
     if(c2clean(row.revision)){addNote('Sin revisión: '+status);status='✔ Revisado a mano · ver columna REVISIÓN del Excel del validador: '+c2clean(row.revision).slice(0,200);}
     all.push(Object.assign({},row,{crcNuevo:renNuevo?renNuevo.after:'',catUso:primerCiiu?primerCiiu.uso:'',code:code||row.rawCode,crcIlegible:!code&&status==='? NO ENCONTRADO',fi:fi,report:map?c2reports(map).join(', '):'Todos',expected:expected.join(' | '),result:status,resultadoSicun:resultadoSicun,campos:campos,change:[otra?otra.texto:'',change].filter(Boolean).join(' | '),note:note,
@@ -4941,8 +4953,10 @@ async function drvAction(fn){if(DRV.busy)return;DRV.busy=true;$('drvError').text
 var DRV_RAIZ={};function drvRaiz(id){return DRV_RAIZ[id]||'validaciones';}
 async function drvPoligonos(){
   var items=(await drvList('validaciones')).filter(function(x){return x.folder;});items.forEach(function(x){DRV_RAIZ[x.id]='validaciones';});
-  // Comas: segunda raíz de validaciones. Si el Apps Script aún no la admite, se sigue solo con la principal.
-  try{var comas=(await drvList('validacionesComas')).filter(function(x){return x.folder;});comas.forEach(function(x){if(!DRV_RAIZ[x.id])DRV_RAIZ[x.id]='validacionesComas';});items=items.concat(comas.filter(function(x){return !items.some(function(y){return y.id===x.id;});})).sort(function(a,b){return a.name.localeCompare(b.name);});}catch(e){}
+  // Comas y Los Olivos: raíces extra de validaciones. Si el Apps Script aún no admite una, se sigue sin ella.
+  // Los Olivos: solo carpetas <pol> (9 dígitos); fuera Reportes_validacion_grafico_<pol>.
+  for(var raizExtra of ['validacionesComas','validacionesLosOlivos']){try{var extra=(await drvList(raizExtra)).filter(function(x){return x.folder&&(raizExtra!=='validacionesLosOlivos'||/^\d{9}$/.test(x.name));});extra.forEach(function(x){if(!DRV_RAIZ[x.id])DRV_RAIZ[x.id]=raizExtra;});items=items.concat(extra.filter(function(x){return !items.some(function(y){return y.id===x.id;});}));}catch(e){}}
+  items.sort(function(a,b){return a.name.localeCompare(b.name);});
   if(!items.length)throw new Error('La carpeta de validaciones está vacía.');
   return items;
 }

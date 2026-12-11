@@ -434,3 +434,23 @@ En `VAL_TITULARES` y sus variantes `_1`, `_2`, `_3` y `_4`, el mensaje de cada f
 Si la fila cita varios FI reconocidos, se combinan sus campos. Para los demás mensajes se usa el mapa general de titulares.
 
 En `VAL_PRODUCTO` (FI.35.03 y FI.35.06), los campos observados de OBR son Producto Total y Unidad de Medida. Un cambio en cualquiera de los dos cuenta como cambio esperado.
+
+## Alineación con los informes QA5 (11-12-2026)
+
+Consenso con Rodrigo sobre la lógica de los informes QA5 (UE003). Todo lo nuevo es **aviso**: nunca cambia el estado ni cuenta como error.
+
+| # | Regla QA5 | En el comparador |
+|---|---|---|
+| 1 | OTRO CAMBIO solo cuenta campos del dominio del validador | Ya vigente: OTRO CAMBIO solo cuenta reportes de su mapa; cambios pedidos por otro validador del mismo CRC y piso se atribuyen a ese validador. |
+| 2 | OTRO CAMBIO sin cambio en SICUN → NO APLICA | Nuevo: queda ⚠ Sin cambio con la nota «Sugerencia: debería ser NO APLICA». |
+| 3 | NO APLICA con cambio de otro dominio sigue NO APLICA | Ya vigente (✔ NO APLICA CONFIRMADO, sin sugerencia de APLICA). |
+| 4/5 | Cambios en otra unidad del lote u otro piso se muestran | Nuevo: una fila ✔ o ◐ también avisa «Aviso: también cambió otra unidad del lote: …» (campos del dominio). Otro piso ya se anotaba. |
+| 6 | CIIU / vivienda: basta una línea; vivienda sin CIIU no es error | Ya vigente (R4A/R4B/R8C no marcan si alguna línea corresponde al uso; 0101xx no exige CIIU). |
+| 7 | CRC reasignado: seguir al CRC nuevo, nunca error | Nota «Aviso: este CRC se reasignó · Renombrado → … (se evalúa en el CRC nuevo)». |
+| 8 | VAL_CRC por 23 dígitos | Ya vigente (el dígito 24 de control no cuenta). |
+| 9 | Posible falso error | Ya vigente como aviso. |
+| 10 | Vías y áreas son ruido salvo su validador u observación; fecha por año | Área Verificada ya filtrada. Nuevo (LOGICA_LOS_OLIVOS 0.6): la fecha se evalúa por año; si solo cambió el mes (mismo año) **no cuenta** y queda «ADVERTENCIA: solo cambió el mes … resolver». |
+
+**Referencia otras validaciones.** Si el Excel del validador trae la columna `REFERENCIA OTRAS VALIDACIONES` (cruce por CRC completo, o `(mismo lote)` por sector-manzana-lote), su texto se muestra en la nota como «Aviso · referencia otras validaciones: …». Es una referencia de revisión: no confirma ni descarta la fila.
+
+**Los Olivos (LOGICA_LOS_OLIVOS, 11-12-2026).** FI.31.02: si la línea se tocó cuenta; si no, NO APLICA (sin control de 2 m²). OTROS/OTROS, POSEEDOR y SUCESIÓN con escritura y sin partida siguen saliendo como pendientes (R6O, R2P, R2), igual que en el resto de distritos. Gráficos e IGN no entran al comparador.
