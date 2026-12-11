@@ -4941,8 +4941,9 @@ async function drvAction(fn){if(DRV.busy)return;DRV.busy=true;$('drvError').text
 var DRV_RAIZ={};function drvRaiz(id){return DRV_RAIZ[id]||'validaciones';}
 async function drvPoligonos(){
   var items=(await drvList('validaciones')).filter(function(x){return x.folder;});items.forEach(function(x){DRV_RAIZ[x.id]='validaciones';});
-  // Comas: segunda raíz de validaciones. Si el Apps Script aún no la admite, se sigue solo con la principal.
-  try{var comas=(await drvList('validacionesComas')).filter(function(x){return x.folder;});comas.forEach(function(x){if(!DRV_RAIZ[x.id])DRV_RAIZ[x.id]='validacionesComas';});items=items.concat(comas.filter(function(x){return !items.some(function(y){return y.id===x.id;});})).sort(function(a,b){return a.name.localeCompare(b.name);});}catch(e){}
+  // Comas y Los Olivos: raíces extra de validaciones. Si el Apps Script aún no admite una, se sigue sin ella.
+  for(var raizExtra of ['validacionesComas','validacionesLosOlivos']){try{var extra=(await drvList(raizExtra)).filter(function(x){return x.folder;});extra.forEach(function(x){if(!DRV_RAIZ[x.id])DRV_RAIZ[x.id]=raizExtra;});items=items.concat(extra.filter(function(x){return !items.some(function(y){return y.id===x.id;});}));}catch(e){}}
+  items.sort(function(a,b){return a.name.localeCompare(b.name);});
   if(!items.length)throw new Error('La carpeta de validaciones está vacía.');
   return items;
 }
