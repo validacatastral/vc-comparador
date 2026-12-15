@@ -3897,19 +3897,30 @@ function c2grupoRegla(row){
   return '';
 }
 function c2state(s){s=c2clean(s).toUpperCase().replace(/\s+/g,' ');return s==='OTROS CAMBIOS'?'OTRO CAMBIO':s;}
-function c2technician(value,sheet){
+/* full: técnicos completos de las otras pestañas del mismo archivo (para nombres cortados por el límite de 31 caracteres de Excel). */
+function c2technician(value,sheet,full){
   var name=txt(value).replace(/\s+/g,'').toUpperCase();
   if(name)return name;
   if(c2map(txt(sheet).trim().toUpperCase().replace(/\s+/g,' ')))return 'SIN ASIGNAR';
   var split=sheet.lastIndexOf('-'), validator=c2val(sheet);
   var prefix=split>=0?sheet.slice(0,split).trim().toUpperCase().replace(/\s+/g,' '):'';
   var suffix=split>=0?sheet.slice(split+1).replace(/\s+/g,'').replace(/^\(|\)$/g,'').toUpperCase():'';
-  var knownPrefix=Object.prototype.hasOwnProperty.call(C2_MAP,prefix) || (/^VAL_/.test(prefix) && prefix===validator);
+  var knownPrefix=Object.prototype.hasOwnProperty.call(C2_MAP,prefix) || (/^VAL_/.test(prefix) && prefix===validator) || (/^VAL_TITULARES_[1-4]$/.test(prefix) && validator==='VAL_TITULARES');
   var knownSuffix=Object.prototype.hasOwnProperty.call(C2_MAP,suffix) || suffix===validator;
-  return knownPrefix && suffix && !knownSuffix && !/^VAL_/.test(suffix) && suffix!=='TODOS' && suffix!=='NOMBRE'?suffix:'SIN ASIGNAR';
+  if(!(knownPrefix && suffix && !knownSuffix && !/^VAL_/.test(suffix) && suffix!=='TODOS' && suffix!=='NOMBRE' && suffix!=='COMPARTIDO'))return 'SIN ASIGNAR';
+  if(c2sheetCut(sheet)&&Array.isArray(full)){
+    var hits=full.filter(function(n,i){return full.indexOf(n)===i&&n.length>suffix.length&&n.indexOf(suffix)===0;});
+    if(hits.length===1)return hits[0];
+  }
+  return suffix;
 }
+/* Pestaña cortada por Excel: 31 caracteres y el paréntesis del técnico no cierra ("VAL_X-(FERNA"). */
+function c2sheetCut(sheet){var s=txt(sheet),t=s.slice(s.lastIndexOf('-')+1);return s.length===31&&t.indexOf('(')>=0&&t.indexOf(')')<0;}
+/* Técnicos completos que salen de los nombres de pestaña del archivo (sin las cortadas). */
+function c2fullTechs(names){var out=[];names.forEach(function(n){if(!/^VAL_/i.test(txt(n).trim())||c2sheetCut(n))return;var t=c2technician('',n);if(t!=='SIN ASIGNAR'&&out.indexOf(t)<0)out.push(t);});return out;}
 function c2read(wb,name){
   var file={name:name,polygon:(name.match(/\d{9}/)||[''])[0],sheets:[],rows:[],totals:{valid:0,reviewed:0,aplica:0,no:0,otro:0,empty:0,invalid:0,noState:0}};
+  var fullTechs=c2fullTechs(wb.SheetNames);
   wb.SheetNames.filter(function(n){return /^VAL_/i.test(n.trim());}).forEach(function(sn){
     var ws=wb.Sheets[sn], range=XLSX.utils.decode_range(ws['!ref']||'A1:A1'), headers=[], col;
     function cell(r,c){return ws[XLSX.utils.encode_cell({r:r,c:c})];}
@@ -3939,7 +3950,7 @@ function c2read(wb,name){
         else partial=construido;
       }
       var p=piso<0?'':c2clean(display(r,piso));if(/^\d+\.0+$/.test(p))p=String(parseInt(p,10));
-      file.rows.push({tecnico:c2technician(encargado<0?'':display(r,encargado),sn),polygon:file.polygon,sheet:sn,validator:validator,rawCode:code,partial:partial,idLote:idLote,numeric:numeric,piso:p,state:st,observation:observation,revision:revision<0?'':c2clean(display(r,revision)),message:msg<0?'':c2clean(display(r,msg)),referencia:referencia<0?'':c2clean(display(r,referencia)),noState:state<0,inicial:(function(){var o={},fin=Math.min.apply(null,[rawHead.length].concat([msg,state,obs].filter(function(i){return i>=0;})));for(var c=1;c<fin;c++)if(c!==revision&&rawHead[c])o[rawHead[c]]=c2clean(display(r,c));return o;})()});
+      file.rows.push({tecnico:c2technician(encargado<0?'':display(r,encargado),sn,fullTechs),polygon:file.polygon,sheet:sn,validator:validator,rawCode:code,partial:partial,idLote:idLote,numeric:numeric,piso:p,state:st,observation:observation,revision:revision<0?'':c2clean(display(r,revision)),message:msg<0?'':c2clean(display(r,msg)),referencia:referencia<0?'':c2clean(display(r,referencia)),noState:state<0,inicial:(function(){var o={},fin=Math.min.apply(null,[rawHead.length].concat([msg,state,obs].filter(function(i){return i>=0;})));for(var c=1;c<fin;c++)if(c!==revision&&rawHead[c])o[rawHead[c]]=c2clean(display(r,c));return o;})()});
     }
     file.sheets.push(sheet);
   });
