@@ -2392,7 +2392,7 @@ function gapRender(){
 function c2norm(s){return stripAccents(txt(s)).toLowerCase().replace(/[–—]/g,'-').replace(/\s+/g,' ').trim();}
 function c2header(s){return c2norm(s).replace(/\}+\s*$/,'').trim();}
 function c2clean(s){return txt(s).trim().replace(/\}+\s*$/,'').trim();}
-function c2val(name){var v=txt(name).trim().toUpperCase().replace(/\s+/g,' '); if(!/^VAL_CATEGORIAS-AREAS(?:_\d+)?$/i.test(v))v=v.replace(/-[^-]*$/,'');return v.replace(/^VAL_TITULARES_[1-4]$/,'VAL_TITULARES');}
+function c2val(name){var v=txt(name).trim().toUpperCase().replace(/\s+/g,' '); if(!/^VAL_CATEGORIAS-AREAS(?:_\d+)?$/i.test(v)){var par=v.search(/-\s*\(/);v=par>=0?v.slice(0,par):v.replace(/-[^-]*$/,'');}return v.replace(/^VAL_TITULARES_[1-4]$/,'VAL_TITULARES');}
 function c2map(v){var m=/^(VAL_.+?)_\d+$/.exec(v);return C2_MAP[v] || (m&&C2_MAP[m[1]]) || null;}   /* VAL_X_<número> → mapa de VAL_X */
 function c2mapKey(v){var m=/^(VAL_.+?)_\d+$/.exec(v);return C2_MAP[v]?v:m&&C2_MAP[m[1]]?m[1]:'';}
 /* Mapa de una fila: por FI del mensaje (CAMPOS_POR_FI, unión si cita varios) o, si no, por nombre de hoja. */
@@ -3903,7 +3903,7 @@ function c2technician(value,sheet,full){
   var name=txt(value).replace(/\s+/g,'').toUpperCase();
   if(name)return name;
   if(c2map(txt(sheet).trim().toUpperCase().replace(/\s+/g,' ')))return 'SIN ASIGNAR';
-  var split=sheet.lastIndexOf('-'), validator=c2val(sheet);
+  var split=c2sheetSplit(sheet), validator=c2val(sheet);
   var prefix=split>=0?sheet.slice(0,split).trim().toUpperCase().replace(/\s+/g,' '):'';
   var suffix=split>=0?sheet.slice(split+1).replace(/\s+/g,'').replace(/^\(|\)$/g,'').toUpperCase():'';
   var knownPrefix=Object.prototype.hasOwnProperty.call(C2_MAP,prefix) || (/^VAL_/.test(prefix) && prefix===validator) || (/^VAL_TITULARES_[1-4]$/.test(prefix) && validator==='VAL_TITULARES');
@@ -3916,7 +3916,9 @@ function c2technician(value,sheet,full){
   return suffix;
 }
 /* Pestaña cortada por Excel: 31 caracteres y el paréntesis del técnico no cierra ("VAL_X-(FERNA"). */
-function c2sheetCut(sheet){var s=txt(sheet),t=s.slice(s.lastIndexOf('-')+1);return s.length===31&&t.indexOf('(')>=0&&t.indexOf(')')<0;}
+/* Separador validador-técnico: el primer "-(" (el técnico puede llevar guiones: "VAL_CRC-(CARLOS- ERIKA)"); si no hay paréntesis, el último guion. */
+function c2sheetSplit(sheet){var s=txt(sheet),p=s.search(/-\s*\(/);return p>=0?p:s.lastIndexOf('-');}
+function c2sheetCut(sheet){var s=txt(sheet),t=s.slice(c2sheetSplit(s)+1);return s.length===31&&t.indexOf('(')>=0&&t.indexOf(')')<0;}
 /* Técnicos completos que salen de los nombres de pestaña del archivo (sin las cortadas). */
 function c2fullTechs(names){var out=[];names.forEach(function(n){if(!/^VAL_/i.test(txt(n).trim())||c2sheetCut(n))return;var t=c2technician('',n);if(t!=='SIN ASIGNAR'&&out.indexOf(t)<0)out.push(t);});return out;}
 function c2read(wb,name){
@@ -3995,6 +3997,12 @@ function c2events(ctx){var out=[],res=ctx.RES;if(!res)return out;
 function c2campo(s){return c2norm(s).replace(/[^a-z0-9%]+/g,'');}
 function c2reports(map){var out=[];['observados','relacionados'].forEach(function(kind){Object.keys(map[kind]||{}).forEach(function(rep){rep=rep==='CRC'?'UA':rep;if(out.indexOf(rep)<0)out.push(rep);});});return out;}
 function c2expected(map){var out=[];['observados','relacionados'].forEach(function(kind){Object.keys(map[kind]||{}).forEach(function(rep){map[kind][rep].forEach(function(f){out.push((kind==='relacionados'?'(rel.) ':'')+rep+' · '+f);});});});return out;}
+/* Campos de área: CON · Área Verificada, UA · Área De Terreno Verificada y áreas / porcentajes de REC (no OBR). */
+function c2esArea(e){if(!e||e.type!=='cell')return false;var f=c2campo(e.field);
+  return (e.report==='CON'&&f==='areaverificada')||(e.report==='UA'&&/^areadeterrenoverificada/.test(f))||(e.report==='REC'&&(/area/.test(f)||f.indexOf('%')>=0));}
+function c2mencionaArea(obs){return /\bareas?\b|\bmetrajes?\b|\bm2\b|m²/.test(c2norm(obs));}
+/* Vía, puerta y numeración: todo el reporte ING y UA · Número Municipal. Interior (tipo / número) NO es vía. */
+function c2esVia(e){return !!e&&(e.report==='ING'||(e.type==='cell'&&e.report==='UA'&&/^(numero|nro|n)municipal$/.test(c2campo(e.field))));}
 function c2inList(group,e){return ((group||{})[e.report]||[]).some(function(f){return c2campo(f)===c2campo(e.field);});}
 /* CRC renombrado: solo cambió el DV (dígito 24) y el código (primeros 23 dígitos) es el mismo. */
 function c2soloDV(a,b){a=txt(a);b=txt(b);return a.length===24&&b.length===24&&a!==b&&a.slice(0,23)===b.slice(0,23);}
@@ -4262,21 +4270,27 @@ function c2rows(){
       if(map&&(c2inList(map.observados,e)||c2inList(map.relacionados,e)))return false;
       var ep=floors(e)||[],xp=c2floor(x.row.piso||'');return !xp||!ep.length||ep.indexOf(xp)>=0;
     });}
-    function areaContext(e){return /[áa]rea|constru/i.test(row.observation||'')||(claims.get(e.key)||[]).some(function(x){
-      return /RECAPITULACION_AREA|AREA_TERR_PISO/.test(x.row.validator)||(/CATEGORIAS-AREAS/.test(x.row.validator)&&/FI\.31\.02/i.test((x.row.message||'')+' '+(x.map.fi||'')))||c2inList(x.map.observados,{report:'CON',field:'Área Verificada'})||c2inList(x.map.relacionados,{report:'CON',field:'Área Verificada'});
-    });}
+    /* Áreas (ajustes de los editores): solo cuentan en validadores de área (VAL_AREA_TERR_PISO, VAL_RECAPITULACION_AREA o mapa que observa
+       CON · Área Verificada, FI.31.02) y en filas OTRO CAMBIO cuya observación mencione área, metraje o m2; siempre dentro del mismo lote. */
+    var areaFila=['VAL_AREA_TERR_PISO','VAL_RECAPITULACION_AREA'].indexOf(c2mapKey(row.validator))>=0||!!(map&&c2inList(map.observados,{report:'CON',field:'Área Verificada'}));
+    var areaObs=row.state==='OTRO CAMBIO'&&c2mencionaArea(row.observation), areaIgnorada=false;
     function allowed(e,attribution){
       if(common(e.key)&&e.key!==code)return false;
       if((e.type==='rename'||e.type==='crcmatch')&&(common(e.before)||common(e.after))&&e.before!==code&&e.after!==code)return false;
       if(e.report==='ING'&&(!map||c2reports(map).indexOf('ING')<0))return false;
       if(e.type==='cell'&&/bien com/i.test(stripAccents(String(e.field||'')))){var a=txt(e.before).trim(),b=txt(e.after).trim();if((!a&&/^0+([.,]0+)?$/.test(b))||(!b&&/^0+([.,]0+)?$/.test(a)))return false;}
-      if(e.report==='CON'&&c2campo(e.field)==='areaverificada'&&!areaContext(e))return false;
+      var esArea=c2esArea(e);
+      if(esArea){
+        if(!areaFila&&!areaObs){if(attribution)areaIgnorada=true;return false;}
+        if(lotKey&&/^\d{14}/.test(e.key||'')&&e.key.slice(0,14)!==lotKey)return false;
+      }
+      if(c2esVia(e)&&!(map&&c2inList(map.observados,e)))return false;
       /* LOGICA_LOS_OLIVOS 0.6 / QA5: la fecha se evalúa por año. Si solo cambió el mes (mismo año) no cuenta: ADVERTENCIA a resolver. */
       if(e.type==='cell'&&/fecha/i.test(String(e.field||''))){var ym=function(v){var m=txt(v).match(/(\d{4})-(\d{1,2})|(\d{1,2})\/(\d{4})|\d{1,2}\/(\d{1,2})\/(\d{4})/);return !m?'':m[1]?m[1]+'-'+(+m[2]):m[4]?m[4]+'-'+(+m[3]):m[6]+'-'+(+m[5]);};
         var ya=ym(e.before),yd=ym(e.after);if(ya&&yd&&ya!==yd&&ya.slice(0,4)===yd.slice(0,4)){if(attribution)addNote('ADVERTENCIA: solo cambió el mes de '+e.field+' ('+e.before+' → '+e.after+'); no cuenta como cambio, resolver');return false;}}
       var owner=claimant(e);
       if((row.state==='NO APLICA'||row.state==='OTRO CAMBIO')&&owner){if(attribution)addNote('cambio de '+e.field+' atribuido a '+owner.row.validator);return false;}
-      if(row.state==='OTRO CAMBIO'&&e.report!=='CRC'&&(!map||c2reports(map).indexOf(e.report)<0))return false;
+      if(row.state==='OTRO CAMBIO'&&e.report!=='CRC'&&!(esArea&&areaObs)&&(!map||c2reports(map).indexOf(e.report)<0))return false;
       return true;
     }
     relevant=relevant.filter(function(e){return allowed(e,true);});
@@ -4353,7 +4367,8 @@ function c2rows(){
       if(otra)status=vanished&&!neutralDV?'✔ CAMBIÓ (CRC renombrado/eliminado)':row.state==='OTRO CAMBIO'?C2_OTRO_CAMBIO_LOTE:C2_OTRA_UNIDAD;}
     if(sigueMalAntes&&status==='⚠ SIN CAMBIO EN SICUN'){status=sigueMalAntes;addNote(notaIni);}
     /* QA5: OTRO CAMBIO sin ningún cambio en SICUN → corresponde NO APLICA (solo sugerencia; no cambia el estado). */
-    if(status==='⚠ SIN CAMBIO EN SICUN'&&row.state==='OTRO CAMBIO')addNote('Sugerencia: debería ser NO APLICA (OTRO CAMBIO sin cambio en SICUN)');
+    if(status==='⚠ SIN CAMBIO EN SICUN'&&row.state==='OTRO CAMBIO'&&areaIgnorada)addNote('Solo cambió el área (ajuste de editores); revisar la observación');
+    else if(status==='⚠ SIN CAMBIO EN SICUN'&&row.state==='OTRO CAMBIO')addNote('Sugerencia: debería ser NO APLICA (OTRO CAMBIO sin cambio en SICUN)');
     /* QA5 4/5: aunque la fila ya tenga resultado, los cambios del dominio en otras unidades del lote se muestran como aviso (no cambian el estado). */
     if(!otra&&code&&code.length===24&&map&&[0,1].indexOf(c2bucket(status))>=0&&BOARD_().some(function(c){return !!c.RES;})){
       if(!lotIdx)lotIdx=c2lotIndex(BOARD_(),events);
