@@ -4004,6 +4004,13 @@ function c2mencionaArea(obs){return /\bareas?\b|\bmetrajes?\b|\bm2\b|m²/.test(c
 /* Vía, puerta y numeración: todo el reporte ING y UA · Número Municipal. Interior (tipo / número) NO es vía. */
 function c2esVia(e){return !!e&&(e.report==='ING'||(e.type==='cell'&&e.report==='UA'&&/^(numero|nro|n)municipal$/.test(c2campo(e.field))));}
 function c2grupoCambio(e){return c2esArea(e)?'area':c2esVia(e)?'via':'';}
+/* Categoría constructiva: CON · Puertas y Ventanas, Techo, Muros y Columna. Grupo aparte de área / vía: solo se usa como cambio declarado
+   en OTRO CAMBIO cuando la observación lo menciona (p. ej. VAL_CRC "se actualiza categoría de ventana"). */
+function c2esCategoria(e){return !!e&&e.type==='cell'&&e.report==='CON'&&['puertasyventanas','techo','murosycolumna'].indexOf(c2campo(e.field))>=0;}
+/* Mención de categoría: categoría / ventana (con errores de tipeo: cateogria, categora, ventna, ventnana), techo(s), muro(s), PV
+   o combinaciones tipo "C-C-D". "compra venta" o "tienda de venta" no cuentan. */
+function c2mencionaCategoria(obs){return /\bcate(?:g|og)[a-z]*|\bvent[a-z]*n[a-z]*\b|\btechos?\b|\bmuros?\b|\bpv\b|\b[a-i]-[a-i]-[a-i]\b/.test(c2norm(obs));}
+var C2_CATEGORIA_SIN_GUARDAR='La observación dice que se cambió la categoría, pero en SICUN no cambió; revisar que se haya guardado';
 /* Mención de vía en la observación: primero se quitan las frases que NO son vía (puertas y ventanas, categoría de puertas,
    numeración / número de piso, vía pública) y luego se buscan vía, puerta, ingreso, numeración, número municipal o condición numérica. */
 function c2mencionaVia(obs){
@@ -4284,7 +4291,7 @@ function c2rows(){
        observación menciona ese grupo: en OTRO CAMBIO como cambio declarado; en APLICA como "otro campo" (nunca da VERIFICADO) y, si está en
        otra unidad del lote, solo como nota. En NO APLICA o sin mención se ignoran. Siempre dentro del mismo lote. */
     var areaFila=['VAL_AREA_TERR_PISO','VAL_RECAPITULACION_AREA'].indexOf(c2mapKey(row.validator))>=0||!!(map&&c2inList(map.observados,{report:'CON',field:'Área Verificada'}));
-    var mencion={area:c2mencionaArea(row.observation),via:c2mencionaVia(row.observation)}, ignorado={area:false,via:false}, declarados=new Set();
+    var mencion={area:c2mencionaArea(row.observation),via:c2mencionaVia(row.observation),categoria:c2mencionaCategoria(row.observation)}, ignorado={area:false,via:false}, declarados=new Set();
     function grupoPropio(g,e){return g==='area'?areaFila:!!(map&&(e.report==='ING'?c2reports(map).indexOf('ING')>=0:c2inList(map.observados,e)));}
     function declarable(e){var g=c2grupoCambio(e);return !!g&&!grupoPropio(g,e)&&mencion[g]&&(row.state==='OTRO CAMBIO'||row.state==='APLICA');}
     function allowed(e,attribution){
@@ -4299,6 +4306,13 @@ function c2rows(){
         /* APLICA: lo declarado en otra unidad del lote va solo como nota (más abajo), no en el resultado. */
         if(declarado&&attribution&&row.state==='APLICA'&&code.length===24&&/^\d{24}$/.test(e.key||'')&&e.key!==code)return false;
         if(declarado&&attribution)declarados.add(e);
+      }
+      /* Categoría declarada (solo OTRO CAMBIO, mapa sin ese campo): cuenta en la unidad y en otras del mismo lote, nunca en otro lote.
+         Va antes de claimant() para que otro validador que observa el mismo campo no se la quite. */
+      if(c2esCategoria(e)&&row.state==='OTRO CAMBIO'&&mencion.categoria&&!(map&&(c2inList(map.observados,e)||c2inList(map.relacionados,e)))){
+        if(!lotKey||!/^\d{14}/.test(e.key||'')||e.key.slice(0,14)!==lotKey)return false;
+        if(attribution)declarados.add(e);
+        return true;
       }
       /* LOGICA_LOS_OLIVOS 0.6 / QA5: la fecha se evalúa por año. Si solo cambió el mes (mismo año) no cuenta: ADVERTENCIA a resolver. */
       if(e.type==='cell'&&/fecha/i.test(String(e.field||''))){var ym=function(v){var m=txt(v).match(/(\d{4})-(\d{1,2})|(\d{1,2})\/(\d{4})|\d{1,2}\/(\d{1,2})\/(\d{4})/);return !m?'':m[1]?m[1]+'-'+(+m[2]):m[4]?m[4]+'-'+(+m[3]):m[6]+'-'+(+m[5]);};
@@ -4360,7 +4374,7 @@ function c2rows(){
       }
     }
     if(omitirConfirmado)return;
-    var paso3=null, sigueMalAntes='';
+    var paso3=null, sigueMalAntes='', catSinGuardar=row.state==='OTRO CAMBIO'&&mencion.categoria;
     if(status==='⚠ SIN CAMBIO EN SICUN'){
       var tfin=c2estadoFinal(BOARD_(),row,renNuevo?renNuevo.after:code);
       if(tfin&&c2tieneCampos(tfin)){
@@ -4371,6 +4385,7 @@ function c2rows(){
           paso3={caso:cambioIni?'cambioAntes':'sigueMal',reglas:tfin.reglas,esperado:tfin.esperado||[],usoSugerido:tfin.usoSugerido||[],tallerRepuestos:tfin.tallerRepuestos,deberia:tfin.deberia};
           if(cambioIni)sigueMalAntes=c2prefijoNivel(tfin,g3)+c2reglasTxt(tfin,g3)+c2queHacer(tfin,g3);}   /* (a) se aplica tras el paso 2 */
         else if(cambioIni){status=C2_CUMPLE;paso3={caso:'cumple',reglas:[]};addNote('Cumple en SICUN: '+tfin.txt+' · corregido antes de la descarga ANTES');addNote(notaIni);}
+        else if(catSinGuardar)paso3={caso:'categoria',reglas:[]};
         else {paso3={caso:'falsoError',reglas:tfin.reglas};addNote('Sin cambio desde la validación: '+tfin.txt+' según las reglas; posible falso error, si es así marcar NO APLICA');}
         if(tfin.extra)addNote('Ojo, además: '+tfin.extra);}}
     else if((status==='✔ VERIFICADO'||status==='✔ CAMBIÓ'||status==='✔ CAMBIÓ (renombrado)')&&!removed&&txt(row.message).trim()){   /* cambió, pero ¿quedó bien? reglas del mensaje (paso 3) sobre el DESPUÉS */
@@ -4381,9 +4396,11 @@ function c2rows(){
       if(!lotIdx)lotIdx=c2lotIndex(BOARD_(),events);otra=c2otraUnidad(lotIdx,lotKey,code,row.state==='OTRO CAMBIO'?function(e){return e.type==='cell'&&allowed(e,false);}:function(e){return allowed(e,false)&&!!map&&e.type==='cell'&&(c2inList(map.observados,e)||c2inList(map.relacionados,e));},split.otroPiso,floors,neutralDV);
       if(otra)status=vanished&&!neutralDV?'✔ CAMBIÓ (CRC renombrado/eliminado)':row.state==='OTRO CAMBIO'?C2_OTRO_CAMBIO_LOTE:C2_OTRA_UNIDAD;}
     if(sigueMalAntes&&status==='⚠ SIN CAMBIO EN SICUN'){status=sigueMalAntes;addNote(notaIni);}
+    /* Observación de categoría sin cambio en SICUN: nunca sugerir NO APLICA ni falso error; queda pendiente (revisar que se haya guardado). */
+    if(status==='⚠ SIN CAMBIO EN SICUN'&&catSinGuardar){if(!paso3)paso3={caso:'categoria',reglas:[]};addNote(C2_CATEGORIA_SIN_GUARDAR);}
     /* QA5: OTRO CAMBIO sin ningún cambio en SICUN → corresponde NO APLICA (solo sugerencia; no cambia el estado). */
     if(status==='⚠ SIN CAMBIO EN SICUN'&&row.state==='OTRO CAMBIO'&&(ignorado.area||ignorado.via))addNote(ignorado.area&&ignorado.via?'Solo cambió el área y vía, puerta o numeración; revisar la observación':ignorado.area?'Solo cambió el área (ajuste de editores); revisar la observación':'Solo cambió vía, puerta o numeración; revisar la observación');
-    else if(status==='⚠ SIN CAMBIO EN SICUN'&&row.state==='OTRO CAMBIO')addNote('Sugerencia: debería ser NO APLICA (OTRO CAMBIO sin cambio en SICUN)');
+    else if(status==='⚠ SIN CAMBIO EN SICUN'&&row.state==='OTRO CAMBIO'&&!catSinGuardar)addNote('Sugerencia: debería ser NO APLICA (OTRO CAMBIO sin cambio en SICUN)');
     /* QA5 4/5: aunque la fila ya tenga resultado, los cambios del dominio en otras unidades del lote se muestran como aviso (no cambian el estado). */
     if(!otra&&code&&code.length===24&&map&&[0,1].indexOf(c2bucket(status))>=0&&BOARD_().some(function(c){return !!c.RES;})){
       if(!lotIdx)lotIdx=c2lotIndex(BOARD_(),events);
@@ -4396,7 +4413,7 @@ function c2rows(){
       if(otraDecl)addNote('Aviso: también '+otraDecl.texto.charAt(0).toLowerCase()+otraDecl.texto.slice(1)+' (declarado en la observación)');}
     /* Referencia otras validaciones (columna del Excel del validador): solo aviso de revisión, nunca error. */
     if(row.referencia)addNote('Aviso · referencia otras validaciones: '+row.referencia.slice(0,200));
-    if(status==='⚠ SIN CAMBIO EN SICUN'&&c2mapKey(row.validator)==='VAL_USO_CIIU'&&tfin&&tfin.cumple&&/\bR7\b/.test(tfin.txt))addNote('Sugerencia: debería ser NO APLICA (comercial no identificado no lleva CIIU)');
+    if(status==='⚠ SIN CAMBIO EN SICUN'&&!catSinGuardar&&c2mapKey(row.validator)==='VAL_USO_CIIU'&&tfin&&tfin.cumple&&/\bR7\b/.test(tfin.txt))addNote('Sugerencia: debería ser NO APLICA (comercial no identificado no lleva CIIU)');
     if(split.otroPiso.length&&!(otra&&otra.otroPiso))addNote('otro piso cambió: '+c2cambiosTxt(split.otroPiso,3));
     var used=hits.concat(otros).filter(function(e){return e.type!=='crcmatch'||c2esDV(e);}), campos=c2bucket(status)===2?'':Array.from(new Set(used.map(function(e){return e.report+' · '+e.field;}))).join(' | ');
     if(otra)campos=otra.campos.join(' | ');   /* campos de las OTRAS unidades (solo nombres) */
@@ -4581,6 +4598,7 @@ function c2EsperadoDetalle(row){return c2ObservadosDetalle(row,' · se esperaba:
 function c2SinCambioDetalle(row){var p=row.paso3||{};
   if(p.caso==='sigueMal'){var g=c2grupoRegla(row),t={reglas:p.reglas||[],esperado:p.esperado,usoSugerido:p.usoSugerido,tallerRepuestos:p.tallerRepuestos,deberia:p.deberia};return '⚠ Sin cambio en SICUN · no se corrigió, '+(c2nivel(t,g)==='ADVERTENCIA'?'revisar: ':'sigue mal: ')+c2reglasTxt(t,g)+c2queHacer(t,g);}
   if(p.caso==='falsoError')return '⚠ Sin cambio en SICUN · el dato ya cumple la regla: posible falso error, si es así marcar NO APLICA';
+  if(p.caso==='categoria')return '⚠ Sin cambio en SICUN · '+C2_CATEGORIA_SIN_GUARDAR;
   return '⚠ Sin cambio en SICUN'+c2ObservadosDetalle(row,' · sigue igual: ')+' — revisa que se haya guardado';}
 function pubResultado(r){var b=c2bucket(r.result);if(b===2)return c2SinCambioDetalle(r);if(r.result.startsWith('ℹ NO APLICA pero SICUN cambió'))return r.result+' · qué hacer: cambiar la marca a APLICA u OTRO CAMBIO';return b===1?PUB_OTRO_CAMPO+c2EsperadoDetalle(r):b===7?PUB_OTRA_UNIDAD+(r.otraUnidad?' · '+r.otraUnidad:''):r.result;}
 function pubPayload(polygon,rows,key,includeObs,extra){
