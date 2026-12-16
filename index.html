@@ -5132,7 +5132,7 @@ async function drvCargar(retry){
   // Registro del descargador (solo lectura): explica los reportes faltantes. Si no responde, se sigue sin él.
   var district=DISTRICTS[CUR];district.registro=null;district.registroError=false;
   try{var codes=(gapNow()||{sectores:[]}).sectores,reg=await drvGet('registro',{fechas:(plan.dias||[a,b]).join(','),codigos:codes.join(',')});if(!Array.isArray(reg.registro))throw new Error('formato');district.registro=reg.registro;}catch(e){district.registroError=true;}
-  c2invalidate();c2render();
+  c2invalidate();c2renderNow();
   $('drvProgressText').textContent=avance()+(faltantes.length?' · Carga PARCIAL: faltaron '+faltantes.length+' archivo(s) (lista abajo). Pulsa «Reintentar faltantes» antes de cerrar; los polígonos de esos sectores no se pueden publicar hasta completarlos.':' · Carga y comparación completadas.')+(plan.sinArchivos.length?' · Sin archivos en esas fechas: '+plan.sinArchivos.map(function(s){return 'S'+s;}).join(', '):'')+(excluidos.length?' · Sectores excluidos: '+excluidos.map(function(e){return 'S'+e.sector;}).join(', ')+' (lista abajo)':'')+(plan.auto&&plan.auto.avisos.length?' · '+plan.auto.avisos.join(' · '):'')+($('gapPanel').classList.contains('hidden')?'':' · Revisa los avisos de reportes faltantes.');
   DRV.files=[];if(!faltantes.length)DRV.plan=null;sessionSave().catch(function(){});
 }
