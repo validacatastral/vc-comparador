@@ -602,6 +602,7 @@ input, select, textarea, button {max-width:100%;}
     <p class="sub">Publicar envía solo los polígonos que marques; tu vista no cambia.</p>
     <div id="pubStatus" role="status" aria-live="polite"></div>
     <dialog id="pubDialog" aria-labelledby="pubTitle"><h3 id="pubTitle">Publicar pendientes</h3><div id="pubPreview"></div><div id="pubList"></div><button type="button" id="pubCancel">Cancelar</button> <button type="button" id="pubSend">Publicar marcados</button></dialog>
+    <div class="actions" id="c2Pager"><button type="button" class="rbtn" id="c2Prev">Anterior</button><span id="c2PageInfo" class="sub" role="status"></span><button type="button" class="rbtn" id="c2Next">Siguiente</button></div>
     <div class="tablecard" style="border-radius:12px;margin-top:12px"><div class="scroll"><table><thead><tr><th>Polígono</th><th>Hoja</th><th>Técnico</th><th>Validador · FI</th><th>Código</th><th>Sec-Mz-Lt</th><th>Piso</th><th>Estado</th><th>Mensaje validador</th><th>Verificación SICUN</th><th>Qué cambió</th><th>Observación</th><th>Revisión</th><th>Nota</th></tr></thead><tbody id="c2Body"></tbody></table></div></div>
   </section>
 
@@ -1343,7 +1344,7 @@ function locPasses(key,mask){return !!mask && filterPass(key,'l');}
 function locActive(){return filterActive('l');}
 function locText(){return filterText('l');}
 function locSync(){syncFilter('l');}
-function syncFilter(prefix){
+function syncFilter(prefix){if(typeof c2invalidate==='function')c2invalidate();
   var segs=prefix==='f'?CF_SEGS:LOC_SEGS, sets=FILTER_STATE[prefix], keys=filterKeys(prefix), offsets=[6,8,11];
   for(var i=0;i<3;i++){
     var valid=new Set(keys.filter(function(k){for(var j=0;j<i;j++)if(sets[j].size && !sets[j].has(k.slice(offsets[j],offsets[j]+segs[j].len)))return false;return true;}).map(function(k){return k.slice(offsets[i],offsets[i]+segs[i].len);}));
@@ -1360,11 +1361,11 @@ function clearFilter(prefix){FILTER_STATE[prefix].forEach(function(x){x.clear();
 function setupFilter(prefix){
   var segs=prefix==='f'?CF_SEGS:LOC_SEGS;
   segs.slice(0,3).forEach(function(s,i){var el=$(s.id), host=document.createElement('details');host.className='multi';host.id=prefix+'Multi'+i;host.innerHTML='<summary class="multi-title">Todos</summary><input class="multi-search" placeholder="Buscar" aria-label="Buscar"><div><button type="button" data-action="all">Todos</button> <button type="button" data-action="none">Ninguno</button></div><div class="multi-options"></div>';el.hidden=true;el.disabled=false;el.parentNode.appendChild(host);
-    host.addEventListener('input',function(e){if(e.target.className==='multi-search'){syncFilter(prefix);return;}if(e.target.type==='checkbox'){if(e.target.checked)FILTER_STATE[prefix][i].add(e.target.value);else FILTER_STATE[prefix][i].delete(e.target.value);syncFilter(prefix);if(prefix==='f')paint();else renderLoc();}});
+    var buscar=null;host.addEventListener('input',function(e){if(e.target.className==='multi-search'){clearTimeout(buscar);buscar=setTimeout(function(){syncFilter(prefix);},200);return;}if(e.target.type==='checkbox'){if(e.target.checked)FILTER_STATE[prefix][i].add(e.target.value);else FILTER_STATE[prefix][i].delete(e.target.value);syncFilter(prefix);if(prefix==='f')paint();else renderLoc();}});
     host.addEventListener('click',function(e){var act=e.target.dataset.action;if(!act)return;var set=FILTER_STATE[prefix][i];set.clear();if(act==='all')host.querySelectorAll('.multi-options input').forEach(function(x){set.add(x.value);});syncFilter(prefix);if(prefix==='f')paint();else renderLoc();});
   });
   var box=document.createElement('div');box.innerHTML='<label>Pegar CRC <textarea id="'+prefix+'Paste" rows="3" placeholder="Uno por línea"></textarea></label> <span id="'+prefix+'PasteStatus"></span> <button type="button" id="'+prefix+'Copy">Copiar no encontrados</button>';$(prefix==='f'?'crcFilter':'locFilter').appendChild(box);
-  $(prefix+'Paste').addEventListener('input',function(){syncFilter(prefix);if(prefix==='f')paint();else renderLoc();});$(prefix+'Copy').addEventListener('click',function(){navigator.clipboard.writeText(this.dataset.missing||'');});syncFilter(prefix);
+  var pegar=null;$(prefix+'Paste').addEventListener('input',function(){clearTimeout(pegar);pegar=setTimeout(function(){syncFilter(prefix);if(prefix==='f')paint();else renderLoc();},200);});$(prefix+'Copy').addEventListener('click',function(){navigator.clipboard.writeText(this.dataset.missing||'');});syncFilter(prefix);
 }
 // cuenta un reporte comparado dentro de la ubicación
 function locCountReport(ctx, mask){
@@ -4414,16 +4415,47 @@ function c2codeCells(code){
   var smz=parts?parts.slice(2,5).join('-'):/^\d{8}$/.test(full)?full.slice(0,2)+'-'+full.slice(2,5)+'-'+full.slice(5):'';
   return '<td title="'+esc(full)+'">'+esc(parts?parts.slice(1).join(' · '):full)+'</td><td>'+esc(smz)+'</td>';
 }
-function c2render(){gapRender();asgRender();var files=c2files(), section=$('c2Section');$('c2Load').classList.toggle('hidden',CUR<0);section.classList.toggle('hidden',!files.length);if(!files.length){$('c2FilesSummary').textContent='Ningún archivo cargado.';return;}
+/* ---- Memoria del cruce: c2rows() se calcula una vez y se reutiliza en la tabla, los filtros y la exportación ----
+   Se recalcula si se llamó a c2invalidate() o si cambió la huella de las entradas (distrito, Excel de revisores, reportes y su
+   comparación, registro de descargas, polígono, filtros de ubicación/CRC/pegado, «Avisar NO APLICA» u opciones). Ante la duda, recalcula.
+   Las filas guardadas no se modifican: las asignaciones (c2assign) y los filtros de la tabla trabajan sobre copias. */
+var C2_MEMO={ver:0,usada:-1,firma:null,rows:null}, C2_IDS=new WeakMap(), C2_NID=0, C2_PAGE={n:1,size:100}, C2_DRAW={pend:false};
+function c2oid(o){if(o===null||(typeof o!=='object'&&typeof o!=='function'))return String(o);var id=C2_IDS.get(o);if(!id){id=++C2_NID;C2_IDS.set(o,id);}return '#'+id;}
+function c2invalidate(){C2_MEMO.ver++;C2_MEMO.rows=null;C2_PAGE.n=1;}
+function c2firma(){
+  var d=CUR>=0?DISTRICTS[CUR]:null,p=[c2oid(DISTRICTS),CUR,c2oid(d)];
+  if(d){p.push(c2oid(d.c2));(d.c2||[]).forEach(function(f){p.push(c2oid(f),c2oid(f&&f.rows),f&&f.rows?f.rows.length:-1);});
+    p.push(c2oid(d.board));(d.board||[]).forEach(function(c){p.push(c2oid(c),c2oid(c.A),c2oid(c.B),c2oid(c.RES));});
+    p.push(c2oid(d.registro),Array.isArray(d.registro)?d.registro.length:-1);}
+  p.push(c2oid(POLY_ACTIVE),c2oid(FILTER_STATE));
+  ['f','l'].forEach(function(k){FILTER_STATE[k].forEach(function(set){p.push(Array.from(set).join(','));});});
+  CF_SEGS.concat(LOC_SEGS).forEach(function(seg){var el=$(seg.id);p.push(el?el.value:'');});
+  ['fPaste','lPaste'].forEach(function(id){var el=$(id);p.push(el?el.value:'');});
+  p.push($('c2NoAplica').checked,JSON.stringify(opts));
+  return p.join('\u0001');
+}
+function c2rowsMemo(){
+  var firma=c2firma();
+  if(C2_MEMO.rows&&C2_MEMO.usada===C2_MEMO.ver&&C2_MEMO.firma===firma)return C2_MEMO.rows;
+  var rows=c2rows();C2_MEMO.rows=rows;C2_MEMO.firma=firma;C2_MEMO.usada=C2_MEMO.ver;return rows;
+}
+/* Varias llamadas a c2render() en una misma acción se agrupan en un solo dibujado (al final de la acción).
+   Publicar, exportar y guardar la sesión no dependen de este dibujado. */
+function c2render(){if(C2_DRAW.pend)return;C2_DRAW.pend=true;Promise.resolve().then(function(){if(C2_DRAW.pend)c2renderNow();});}
+function c2renderNow(){C2_DRAW.pend=false;try{c2draw();}catch(e){console.error(e);showErr('No se pudo mostrar el cruce: '+e.message);}}
+function c2draw(){gapRender();asgRender();var files=c2files(), section=$('c2Section');$('c2Load').classList.toggle('hidden',CUR<0);section.classList.toggle('hidden',!files.length);if(!files.length){$('c2FilesSummary').textContent='Ningún archivo cargado.';return;}
   $('c2FilesSummary').innerHTML=files.map(function(f){var t=f.totals;return esc(f.name)+' · Polígono '+esc(f.polygon||'no identificado')+' · '+f.sheets.length+' hojas VAL_ · '+t.valid+' filas · '+t.reviewed+' revisadas · APLICA '+t.aplica+' · NO APLICA '+t.no+' · OTRO CAMBIO '+t.otro+' · vacías / pendientes '+t.empty+' · inválidas '+t.invalid+(t.noState?' · '+t.noState+' SIN COLUMNA DE ESTADO: '+esc(f.sheets.filter(function(s){return s.noState;}).map(function(s){return s.name+' ('+s.rows+' filas)';}).join(', ')):'');}).join('<br>');
-  var rows=c2assign(c2rows()), summary=c2summary(rows), totals=[0,0,0,0,0,0,0,0,0,0];rows.forEach(function(r){totals[c2bucket(r.result)]++;});var labels=['Verificado / cambió','Cambió otro campo','Sin cambio','No encontrado / sector','Inválido / incompleto','NO APLICA con cambio','⏸ Sin comparar','◐ Otra unidad del lote','◐ Sigue mal / revisar','✔ Revisado a mano'];$('c2Stats').innerHTML=labels.map(function(l,i){return '<div class="stat '+(['new','mod','del','same','del','same','same','ren','mod','new'][i])+'"><div class="k">'+l+'</div><div class="v">'+totals[i]+'</div></div>';}).join('');
+  var rows=c2assign(c2rowsMemo()), summary=c2summary(rows), totals=[0,0,0,0,0,0,0,0,0,0];rows.forEach(function(r){totals[c2bucket(r.result)]++;});var labels=['Verificado / cambió','Cambió otro campo','Sin cambio','No encontrado / sector','Inválido / incompleto','NO APLICA con cambio','⏸ Sin comparar','◐ Otra unidad del lote','◐ Sigue mal / revisar','✔ Revisado a mano'];$('c2Stats').innerHTML=labels.map(function(l,i){return '<div class="stat '+(['new','mod','del','same','del','same','same','ren','mod','new'][i])+'"><div class="k">'+l+'</div><div class="v">'+totals[i]+'</div></div>';}).join('');
   $('c2Summary').innerHTML=Object.keys(summary).sort().map(function(k){return '<tr><td>'+esc(k)+'</td>'+summary[k].map(function(n){return '<td>'+n+'</td>';}).join('')+'</tr>';}).join('');
   function options(id,values){var el=$(id),old=el.value;el.innerHTML='<option value="">Todos</option>'+values.map(function(v){return '<option value="'+esc(v)+'">'+esc(v)+'</option>';}).join('');el.value=old;}
   options('c2Technician',Array.from(new Set(rows.map(function(r){return r.tecnico;}))).sort());options('c2Validator',Array.from(new Set(rows.map(function(r){return r.validator;}))).sort());options('c2Result',Array.from(new Set(rows.map(function(r){return r.result;}))).sort());
   rows=rows.filter(function(r){return (!$('c2Technician').value||r.tecnico===$('c2Technician').value)&&(!$('c2Validator').value||r.validator===$('c2Validator').value)&&(!$('c2Result').value||r.result===$('c2Result').value);});
-  $('c2Body').innerHTML=rows.map(function(r){var b=c2bucket(r.result);return '<tr>'+[r.polygon,r.sheet,r.tecnico,r.validator+' · '+r.fi].map(function(v){return '<td>'+esc(v)+'</td>';}).join('')+c2codeCells(r.code)+[r.piso,r.state,r.message,b===1?r.result+c2EsperadoDetalle(r):b===2?c2SinCambioDetalle(r):r.result,r.changeView,r.observation,r.revision||'',r.note].map(function(v){return '<td>'+esc(v)+'</td>';}).join('')+'</tr>';}).join('');
+  var total=rows.length,pages=Math.max(1,Math.ceil(total/C2_PAGE.size));C2_PAGE.n=Math.min(Math.max(1,C2_PAGE.n),pages);var start=(C2_PAGE.n-1)*C2_PAGE.size;
+  $('c2Body').innerHTML=rows.slice(start,start+C2_PAGE.size).map(function(r){var b=c2bucket(r.result);return '<tr>'+[r.polygon,r.sheet,r.tecnico,r.validator+' · '+r.fi].map(function(v){return '<td>'+esc(v)+'</td>';}).join('')+c2codeCells(r.code)+[r.piso,r.state,r.message,b===1?r.result+c2EsperadoDetalle(r):b===2?c2SinCambioDetalle(r):r.result,r.changeView,r.observation,r.revision||'',r.note].map(function(v){return '<td>'+esc(v)+'</td>';}).join('')+'</tr>';}).join('');
+  $('c2PageInfo').textContent=total?' Filas '+(start+1)+'–'+Math.min(start+C2_PAGE.size,total)+' de '+total+' · página '+C2_PAGE.n+' de '+pages+' ':' 0 filas ';
+  $('c2Prev').disabled=C2_PAGE.n<=1;$('c2Next').disabled=C2_PAGE.n>=pages;
 }
-function c2sheets(rows,files){rows=rows||c2assign(c2rows());files=files||c2files();var head=['Polígono','Hoja','Técnico','Validador','Regla FI','Código (CRC/ID_LOTE)','Sec-Mz-Lt','Piso','Estado revisor','Mensaje validador','Observación','Reporte SICUN','Campos esperados','Verificación SICUN','Verificación SICUN (sin revisión)','Qué cambió','Nota','Observación vs Antes → Después','Nivel','Revisión','CRC nuevo'], det=[head];rows.forEach(function(r){var c=r.code.length===8?r.code:r.code.slice(6,14);det.push([r.polygon,r.sheet,r.tecnico,r.validator,r.fi,r.code,c.slice(0,2)+'-'+c.slice(2,5)+'-'+c.slice(5,8),r.piso,r.state,r.message,r.observation,r.report,r.expected,c2bucket(r.result)===2?c2SinCambioDetalle(r):r.result,r.resultadoSicun||r.result,r.change,r.note,r.obsChange,r.nivel||'',r.revision||'',r.crcNuevo||'']);});var summary=c2summary(rows),sum=[['Validador','Filas','Verificado / cambió','Cambió otro campo','Sin cambio','No encontrado / sector','Inválido / incompleto','NO APLICA con cambio','Otra unidad del lote','Sigue mal / revisar','Revisado a mano']];Object.keys(summary).sort().forEach(function(k){sum.push([k].concat(summary[k].slice(0,7),[summary[k][8],summary[k][9],summary[k][10]]));});sum.push([],['Archivo','Polígono','Hojas VAL_','Filas válidas','Revisadas','APLICA','NO APLICA','OTRO CAMBIO','Vacías / pendientes','Estado inválido','Hojas sin estado']);files.forEach(function(f){var t=f.totals;sum.push([f.name,f.polygon,f.sheets.length,t.valid,t.reviewed,t.aplica,t.no,t.otro,t.empty,t.invalid,t.noState]);});var totals=files.reduce(function(a,f){var t=f.totals;[f.sheets.length,t.valid,t.reviewed,t.aplica,t.no,t.otro,t.empty,t.invalid,t.noState].forEach(function(n,i){a[i]+=n;});return a;},[0,0,0,0,0,0,0,0,0]);sum.push(['TOTAL',''].concat(totals));return [{name:'CRUCE_REVISOR',aoa:det,headerRow:0},{name:'CRUCE_RESUMEN',aoa:sum,headerRow:0}];}
+function c2sheets(rows,files){rows=rows||c2assign(c2rowsMemo());files=files||c2files();var head=['Polígono','Hoja','Técnico','Validador','Regla FI','Código (CRC/ID_LOTE)','Sec-Mz-Lt','Piso','Estado revisor','Mensaje validador','Observación','Reporte SICUN','Campos esperados','Verificación SICUN','Verificación SICUN (sin revisión)','Qué cambió','Nota','Observación vs Antes → Después','Nivel','Revisión','CRC nuevo'], det=[head];rows.forEach(function(r){var c=r.code.length===8?r.code:r.code.slice(6,14);det.push([r.polygon,r.sheet,r.tecnico,r.validator,r.fi,r.code,c.slice(0,2)+'-'+c.slice(2,5)+'-'+c.slice(5,8),r.piso,r.state,r.message,r.observation,r.report,r.expected,c2bucket(r.result)===2?c2SinCambioDetalle(r):r.result,r.resultadoSicun||r.result,r.change,r.note,r.obsChange,r.nivel||'',r.revision||'',r.crcNuevo||'']);});var summary=c2summary(rows),sum=[['Validador','Filas','Verificado / cambió','Cambió otro campo','Sin cambio','No encontrado / sector','Inválido / incompleto','NO APLICA con cambio','Otra unidad del lote','Sigue mal / revisar','Revisado a mano']];Object.keys(summary).sort().forEach(function(k){sum.push([k].concat(summary[k].slice(0,7),[summary[k][8],summary[k][9],summary[k][10]]));});sum.push([],['Archivo','Polígono','Hojas VAL_','Filas válidas','Revisadas','APLICA','NO APLICA','OTRO CAMBIO','Vacías / pendientes','Estado inválido','Hojas sin estado']);files.forEach(function(f){var t=f.totals;sum.push([f.name,f.polygon,f.sheets.length,t.valid,t.reviewed,t.aplica,t.no,t.otro,t.empty,t.invalid,t.noState]);});var totals=files.reduce(function(a,f){var t=f.totals;[f.sheets.length,t.valid,t.reviewed,t.aplica,t.no,t.otro,t.empty,t.invalid,t.noState].forEach(function(n,i){a[i]+=n;});return a;},[0,0,0,0,0,0,0,0,0]);sum.push(['TOTAL',''].concat(totals));return [{name:'CRUCE_REVISOR',aoa:det,headerRow:0},{name:'CRUCE_RESUMEN',aoa:sum,headerRow:0}];}
 (function(){var original=writeStyledWorkbook;writeStyledWorkbook=function(sheets,filename){if(c2files().length)sheets=sheets.concat(c2sheets());return original(sheets,filename);};})();
 function c2enmascarar(header,value){
   if(value==null||value==='')return value;
@@ -4472,14 +4504,17 @@ function loadReviewerFiles(files){
   return Promise.all(Array.from(files).map(function(file){return new Promise(function(resolve,reject){
     var fr=new FileReader();fr.onload=function(e){try{
       var parsed=c2read(XLSX.read(new Uint8Array(e.target.result),{type:'array',cellText:true}),file.name);parsed.bytes=e.target.result;
-      district.c2=(district.c2||[]).filter(function(f){return f.name!==file.name;});district.c2.push(parsed);c2render();sessionSave().catch(function(){});resolve(parsed);
+      district.c2=(district.c2||[]).filter(function(f){return f.name!==file.name;});district.c2.push(parsed);c2invalidate();c2render();sessionSave().catch(function(){});resolve(parsed);
     }catch(err){reject(new Error('No se pudo leer '+file.name+': '+err.message));}};
     fr.onerror=function(){reject(new Error('No se pudo leer '+file.name));};fr.readAsArrayBuffer(file);
   });}));
 }
 $('c2Files').addEventListener('change',function(){var files=Array.from(this.files);this.value='';loadReviewerFiles(files).catch(function(err){showErr(err.message);});});
-$('c2Clear').addEventListener('click',function(){if(CUR>=0)DISTRICTS[CUR].c2=[];c2render();});
-['c2Validator','c2Technician','c2Result','c2NoAplica'].forEach(function(id){$(id).addEventListener('change',c2render);});
+$('c2Clear').addEventListener('click',function(){if(CUR>=0)DISTRICTS[CUR].c2=[];c2invalidate();c2render();});
+['c2Validator','c2Technician','c2Result'].forEach(function(id){$(id).addEventListener('change',function(){C2_PAGE.n=1;c2render();});});
+$('c2NoAplica').addEventListener('change',function(){c2invalidate();c2render();});
+$('c2Prev').addEventListener('click',function(){if(C2_PAGE.n>1){C2_PAGE.n--;c2renderNow();}});
+$('c2Next').addEventListener('click',function(){C2_PAGE.n++;c2renderNow();});
 /* Las vistas y filtros existentes siguen siendo la fuente de actualización. */
 
 /* Publicación: proyección explícita de datos, sin valores SICUN ni mensaje del validador. */
@@ -4640,7 +4675,7 @@ async function pubPost(url,payload){
   });
 })();
 
-(function(){var a=renderBoard,b=paint,c=renderLoc,d=switchDist,e=applyPolygon;renderBoard=function(){a.apply(this,arguments);c2render();};paint=function(){b.apply(this,arguments);c2render();};renderLoc=function(){c.apply(this,arguments);c2render();};switchDist=function(){d.apply(this,arguments);c2render();};applyPolygon=function(){e.apply(this,arguments);c2render();};})();
+(function(){var a=renderBoard,b=paint,c=renderLoc,d=switchDist,e=applyPolygon;renderBoard=function(){a.apply(this,arguments);c2invalidate();c2render();};paint=function(){b.apply(this,arguments);c2render();};renderLoc=function(){c.apply(this,arguments);c2render();};switchDist=function(){d.apply(this,arguments);c2invalidate();c2render();};applyPolygon=function(){e.apply(this,arguments);c2invalidate();c2render();};})();
 
 /* ============ Wiring ============ */
 function showErr(msg){ var e = $("loadError"); if(!msg){ e.classList.add("hidden"); return; } e.textContent = msg; e.classList.remove("hidden"); }
@@ -4728,7 +4763,7 @@ document.querySelectorAll(".tab").forEach(function(t){
   t.addEventListener("click", function(){ document.querySelectorAll(".tab").forEach(function(x){ x.classList.remove("on"); }); t.classList.add("on"); TAB = t.dataset.tab; paint(); });
 });
 var qt = null;
-$("q").addEventListener("input", function(){ clearTimeout(qt); qt = setTimeout(paint, 180); });
+$("q").addEventListener("input", function(){ clearTimeout(qt); qt = setTimeout(paint, 200); });
 $("expReport").addEventListener("click", function(){ exportReport(false); });
 $("expMarked").addEventListener("click", exportMarked);
 $("expSplit").addEventListener("click", function(){ exportReport(true); });
@@ -4742,7 +4777,7 @@ var cft = null;
 setupFilter('f'); setupFilter('l');
 CF_SEGS.forEach(function(s){
   var el = $(s.id);
-  el.addEventListener("input", function(){ el.value = el.value.replace(/\D/g,"").slice(0, s.len); cfSync(); clearTimeout(cft); cft = setTimeout(paint, 160); });
+  el.addEventListener("input", function(){ el.value = el.value.replace(/\D/g,"").slice(0, s.len); cfSync(); clearTimeout(cft); cft = setTimeout(paint, 200); });
 });
 $("cfClear").addEventListener("click", function(){ clearFilter('f'); paint(); });
 cfSync();
@@ -4751,7 +4786,7 @@ cfSync();
 var loct = null;
 LOC_SEGS.forEach(function(s){
   var el = $(s.id);
-  el.addEventListener("input", function(){ el.value = el.value.replace(/\D/g,"").slice(0, s.len); locSync(); clearTimeout(loct); loct = setTimeout(renderLoc, 160); });
+  el.addEventListener("input", function(){ el.value = el.value.replace(/\D/g,"").slice(0, s.len); locSync(); clearTimeout(loct); loct = setTimeout(renderLoc, 200); });
 });
 $("locClear").addEventListener("click", function(){ clearFilter('l'); renderLoc(); });
 $("expLoc").addEventListener("click", exportLoc);
@@ -5097,7 +5132,7 @@ async function drvCargar(retry){
   // Registro del descargador (solo lectura): explica los reportes faltantes. Si no responde, se sigue sin él.
   var district=DISTRICTS[CUR];district.registro=null;district.registroError=false;
   try{var codes=(gapNow()||{sectores:[]}).sectores,reg=await drvGet('registro',{fechas:(plan.dias||[a,b]).join(','),codigos:codes.join(',')});if(!Array.isArray(reg.registro))throw new Error('formato');district.registro=reg.registro;}catch(e){district.registroError=true;}
-  c2render();
+  c2invalidate();c2render();
   $('drvProgressText').textContent=avance()+(faltantes.length?' · Carga PARCIAL: faltaron '+faltantes.length+' archivo(s) (lista abajo). Pulsa «Reintentar faltantes» antes de cerrar; los polígonos de esos sectores no se pueden publicar hasta completarlos.':' · Carga y comparación completadas.')+(plan.sinArchivos.length?' · Sin archivos en esas fechas: '+plan.sinArchivos.map(function(s){return 'S'+s;}).join(', '):'')+(excluidos.length?' · Sectores excluidos: '+excluidos.map(function(e){return 'S'+e.sector;}).join(', ')+' (lista abajo)':'')+(plan.auto&&plan.auto.avisos.length?' · '+plan.auto.avisos.join(' · '):'')+($('gapPanel').classList.contains('hidden')?'':' · Revisa los avisos de reportes faltantes.');
   DRV.files=[];if(!faltantes.length)DRV.plan=null;sessionSave().catch(function(){});
 }
@@ -5435,7 +5470,7 @@ async function sessionQueueBefore(code){if(!SESSION.ready||SESSION.stopped)throw
 async function sessionQueueDone(code){var q=SESSION.queue;q.pendientes=q.pendientes.filter(function(x){return x!==code;});if(q.publicados.indexOf(code)<0)q.publicados.push(code);q.enCurso=null;q.inciertos=(q.inciertos||[]).filter(function(x){return x!==code;});sessionQueuePaint();await sessionSave();}
 function sessionRestore(saved){
   if(!saved||!Array.isArray(saved.districts)||!Array.isArray(saved.polygons))throw new Error('Formato de sesión no reconocido');
-  POLYGONS=[];DISTRICTS=[];CUR=-1;polySet(saved.polygons,[]);
+  POLYGONS=[];DISTRICTS=[];CUR=-1;c2invalidate();polySet(saved.polygons,[]);
   var pi=POLYGONS.findIndex(function(p){return p.code===saved.polygon;});$('polySelect').value=pi<0?'':String(pi);POLY_ACTIVE=pi<0?null:POLYGONS[pi];
   DISTRICTS=saved.districts;opts=Object.assign(opts,saved.opts||{});
   DISTRICTS.forEach(function(d){d.board.forEach(function(ctx){
@@ -5451,8 +5486,8 @@ function sessionRestore(saved){
   Object.keys(saved.fields||{}).forEach(function(id){var el=$(id);if(el){if(el.type==='checkbox')el.checked=saved.fields[id];else el.value=saved.fields[id];}});
   TAB=saved.tab||'mod';document.querySelectorAll('.tab').forEach(function(t){t.classList.toggle('on',t.dataset.tab===TAB);});
   mzOnlyAdv=!!$('mzOnlyAdv').checked;mzSortBy=saved.mzSortBy||'av';mzSortDesc=saved.mzSortDesc!==false;
-  if(CUR>=0){syncFilter('f');syncFilter('l');if(ACTIVE!==null)paint();renderLoc();renderMz();c2render();
-    ['c2Validator','c2Technician','c2Result'].forEach(function(id){if(saved.fields&&saved.fields[id]!=null)$(id).value=saved.fields[id];});c2render();}
+  if(CUR>=0){syncFilter('f');syncFilter('l');if(ACTIVE!==null)paint();renderLoc();renderMz();c2invalidate();c2renderNow();
+    ['c2Validator','c2Technician','c2Result'].forEach(function(id){if(saved.fields&&saved.fields[id]!=null)$(id).value=saved.fields[id];});c2renderNow();}
   SESSION.queue=saved.queue||null;sessionQueuePaint();pendSync();
   if(saved.drive){var drive=saved.drive;DRV=drive.state;DRV.busy=false;
     Object.keys(drive.selects).forEach(function(id){var el=$(id),sel=drive.selects[id];el.textContent='';sel.options.forEach(function(o){var opt=document.createElement('option');opt.value=o.value;opt.textContent=o.text;el.appendChild(opt);});el.value=sel.value;});
