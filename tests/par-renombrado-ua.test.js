@@ -83,7 +83,7 @@ console.log('ok 2b · '+r[0].result+' · '+r[0].campos);
 var u3b=unidad(B2,'OTROS','OTROS','',BB);u3b.CON[1]['Área Verificada']='75.00';
 r=run(board([unidad(A2,'POSEEDOR','POSESIÓN','ESCRITURA PÚBLICA',BA)],[u3b]),[fila('VAL_CATEGORIAS-AREAS',A2,'APLICA'),fila('VAL_TITULAR_INSCRIPCION',A2,'APLICA')]);
 assert.strictEqual(r[0].result,'✔ VERIFICADO','CON Área Verificada del par renombrado');assert(/CON · Área Verificada: 60.00 → 75.00/.test(r[0].change),r[0].change);sinEliminado(r[0],'3');
-assert(/También cambió: CON · Área Verificada/.test(r[1].note),r[1].note);
+['note','change','changeView','campos'].forEach(function(k){assert(!/Área Verificada/.test(r[1][k]||''),'VAL_TITULAR_INSCRIPCION no debe mostrar el área en '+k+': '+r[1][k]);});
 console.log('ok 3 · CON del par renombrado → '+r[0].result+' · '+r[0].campos);
 
 // 4) Renombre de CÓDIGO (no DV) emparejado en UA: TIT/CON/OBR se comparan contra el CRC nuevo.
