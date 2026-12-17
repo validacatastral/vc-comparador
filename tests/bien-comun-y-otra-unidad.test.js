@@ -10,7 +10,7 @@ var src=[cut('var CAMPOS_VALIDADOR','/* ============ Configuración de reportes'
   cut('var CRC_PARTS','function crcHtml'),cut('function c2norm','function c2state'),cut('function c2keys','function c2summary')].join('\n');
 var stubs='var opts={normalize:true,tolerance:true,ignoreTramite:true};var POLY_ACTIVE=null, BOARD=[], FILES=[];function BOARD_(){return BOARD;}function c2files(){return FILES;}function gapNow(){return null;}'+
   'function filterActive(){return false;}function filterPass(){return true;}function mzKeyOf(k){return k.slice(6,8)+"|"+k.slice(8,11);}function $(id){return {checked:true,value:""};}';
-var T=vm.runInNewContext(stubs+src+'\n({set:function(b,f){BOARD=b;FILES=f;},c2rows:c2rows,compareCtx:compareCtx,bucket:c2bucket,via:c2mencionaVia,lineas:typeof c2mencionaLineas=="function"?c2mencionaLineas:function(){return null;}});');
+var T=vm.runInNewContext(stubs+src+'\n({set:function(b,f){BOARD=b;FILES=f;},c2rows:c2rows,compareCtx:compareCtx,bucket:c2bucket,via:c2mencionaVia,bc:typeof c2mencionaBC=="function"?c2mencionaBC:function(){return null;},lineas:typeof c2mencionaLineas=="function"?c2mencionaLineas:function(){return null;}});');
 
 var KEY='Código de Referencia Catastral', AREA='Área De Terreno Verificada (M2)', USO='Código De Uso', NMUN='Número Municipal', COND='Condición del Titular', PCT='% de Bien Común - Terreno Legal';
 var HUA=[KEY,'Código Predial de Rentas','Tipo de Edificación',AREA,USO,'Clasificación Del Predio',NMUN,COND,PCT];
@@ -155,4 +155,32 @@ assert.strictEqual(r[0].result,SIN,'10 fecha pero cambió el área del bien com�
 r=run(board(antes(),cambiando({2:unidad(BCU,{cond:'POSEEDOR'})})),[fila(NOMBRE_VAL,U1,'APLICA')]);
 assert.strictEqual(r[0].result,SIN,'10 titular del bien común: '+r[0].result);
 console.log('ok 10 · APLICA con cambio de bien común que no es su campo → ⚠ como hoy');
+
+// 11) Área(s) ocupada(s) y construcción común, VAL_CRC + OTRO CAMBIO
+['area ocupada','areas ocupadas','AREAS VERIFICADAS Y OCUPADAS','area total ocupada'].forEach(function(t){assert.strictEqual(T.bc('se modifican las '+t+' de las unidades'),true,'bc: '+t);});
+assert.strictEqual(T.bc('se corrige el area de las unidades'),false);
+var FA='SE MODIFICAN LAS AREAS OCUPADAS DE LAS UNIDADES', FB='SE AGREGA UNA CONSTRUCCION COMUN', FC='SE MODIFICA LAS CONSTRUCCIONES COMUNES';
+var MSG='La observación dice que se hizo un cambio, pero no se encontró en SICUN; revisar';
+var p3=[['1','80.00','2010-01-01'],['2','60.00','2010-01-01'],['3','40.00','2010-01-01']], pArea=[['1','95.00','2010-01-01'],['2','60.00','2010-01-01']];
+function vc(b,obs){return run(b,[fila('VAL_CRC',U1,'OTRO CAMBIO',obs)])[0];}
+// A: área ocupada del bien común (UA)
+r=vc(board(antes(),cambiando({2:unidad(BCU,{area:'300.00'})})),FA);assert.strictEqual(r.result,OTRA,'11 A: '+r.result);
+r=vc(board(antes(),cambiando({4:unidad(BCL2,{area:'300.00'})})),FA);assert.strictEqual(r.result,SIN,'11 A otro lote: '+r.result);
+r=vc(board(antes(),antes()),FA);assert.strictEqual(r.result,SIN);assert(r.note.indexOf(MSG)>=0&&!/NO APLICA/.test(r.note),'11 A mensaje: '+r.note);
+// B: renglón agregado en el bien común
+r=vc(board(antes(),cambiando({2:unidad(BCU,{pisos:p3})})),FB);assert.strictEqual(r.result,OTRA,'11 B: '+r.result);
+r=vc(board(antes(),cambiando({4:unidad(BCL2,{pisos:p3})})),FB);assert.strictEqual(r.result,SIN,'11 B otro lote: '+r.result);
+r=vc(board(antes(),cambiando({1:unidad(U2,{pisos:p3})})),FB);assert.strictEqual(r.result,SIN,'11 B unidad que no es bien común: '+r.result);
+r=vc(board(antes(),antes()),FB);assert.strictEqual(r.result,SIN);assert(r.note.indexOf(MSG)>=0&&!/NO APLICA/.test(r.note),'11 B mensaje: '+r.note);
+// C: construcciones comunes + área (CON · Área Verificada) del bien común
+r=vc(board(antes(),cambiando({2:unidad(BCU,{pisos:pArea})})),FC);assert.strictEqual(r.result,OTRA,'11 C: '+r.result);
+r=vc(board(antes(),cambiando({4:unidad(BCL2,{pisos:pArea})})),FC);assert.strictEqual(r.result,SIN,'11 C otro lote: '+r.result);
+r=vc(board(antes(),cambiando({1:unidad(U2,{pisos:pArea})})),FC);assert.strictEqual(r.result,SIN,'11 C unidad que no es bien común: '+r.result);
+r=vc(board(antes(),cambiando({1:unidad(U2,{pisos:p3})})),FC);assert.strictEqual(r.result,SIN,'11 C renglón en unidad que no es bien común: '+r.result);
+r=vc(board(antes(),antes()),FC);assert.strictEqual(r.result,SIN);assert(r.note.indexOf(MSG)>=0&&!/NO APLICA/.test(r.note),'11 C mensaje: '+r.note);
+// "construcción legal" sigue siendo porcentaje: no es construcción común
+r=vc(board(antes(),cambiando({2:unidad(BCU,{pisos:pArea})})),'se corrige la construccion legal');assert.strictEqual(r.result,SIN,'11 legal: '+r.result);
+// con "línea constructiva" también cuentan las líneas de unidades que no son bien común
+r=vc(board(antes(),cambiando({1:unidad(U2,{pisos:p3})})),FB+' y una linea constructiva');assert.strictEqual(r.result,OTRA,'11 línea constructiva: '+r.result);
+console.log('ok 11 · áreas ocupadas y construcción común');
 console.log('todo ok');
