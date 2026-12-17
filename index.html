@@ -4010,6 +4010,7 @@ function c2esCategoria(e){return !!e&&e.type==='cell'&&e.report==='CON'&&['puert
 /* Mención de categoría: categoría / ventana (con errores de tipeo: cateogria, categora, ventna, ventnana), techo(s), muro(s), PV
    o combinaciones tipo "C-C-D". "compra venta" o "tienda de venta" no cuentan. */
 function c2mencionaCategoria(obs){return /\bcate(?:g|og)[a-z]*|\bvent[a-z]*n[a-z]*\b|\btechos?\b|\bmuros?\b|\bpv\b|\b[a-i]-[a-i]-[a-i]\b/.test(c2norm(obs));}
+var C2_DECLARADO_NO_ENCONTRADO='La observación dice que se hizo un cambio, pero no se encontró en SICUN; revisar';
 var C2_CATEGORIA_SIN_GUARDAR='La observación dice que se cambió la categoría, pero en SICUN no cambió; revisar que se haya guardado';
 /* Mención de vía en la observación: primero se quitan las frases que NO son vía (puertas y ventanas, categoría de puertas,
    numeración / número de piso, vía pública) y luego se buscan vía, puerta, ingreso, numeración, número municipal o condición numérica. */
@@ -4017,8 +4018,30 @@ function c2mencionaVia(obs){
   var t=' '+c2norm(obs)+' ';
   t=t.replace(/categoria de puertas?(?:\s*(?:y|\/)\s*ventanas)?/g,' ').replace(/puertas?\s*(?:y|\/)\s*ventanas/g,' ')
     .replace(/numeracion de pisos?/g,' ').replace(/numero de pisos?/g,' ').replace(/vias? publicas?/g,' ');
-  return /\bvias?\b|\bpuertas?\b|\bingresos?\b|\bnumeracion\b|\bnumero municipal\b|\bcondicion numerica\b/.test(t);
+  return /\bvias?\b|\bpuertas?\b|\bingresos?\b|\bnumeracion\b|\bnumero municipal\b|\bcondicion numerica\b/.test(t)||c2mencionaEntrada(obs);
 }
+/* Entrada(s) como vía. "entrada" dentro de una lista de componentes del CRC ("edificación, entrada, piso y unidad") no cuenta. */
+function c2mencionaEntrada(obs){
+  var t=' '+c2norm(obs)+' ', parte='(?:sector|manzana|lote|edificacion|entrada|piso|unidad)';
+  t=t.replace(new RegExp('\\b'+parte+'(?:\\s*(?:,|\\by\\b|\\be\\b|/|-)\\s*'+parte+')+','g'),' ');
+  return /\bentradas?\b/.test(t);
+}
+/* Bien común: bien(es) común(es), BC, construcción común o área ocupada. */
+function c2mencionaBC(obs){return /\bbien(?:es)? comun(?:es)?\b|\bbc\b|\bconstruccion(?:es)? comun(?:es)?\b|\bareas? (?:[a-z]+ ){0,3}?ocupad[oa]s?\b/.test(c2norm(obs));}
+/* Construcción(es) común(es): declara líneas y celdas de CON, solo de unidades de bien común del mismo lote. "Construcción legal" es porcentaje. */
+function c2mencionaCC(obs){return /\bconstruccion(?:es)? comun(?:es)?\b/.test(c2norm(obs));}
+var C2_CC_CAMPOS=['areaverificada','techo','murosycolumna','puertasyventanas','npiso'];
+/* Líneas de construcción: línea(s) constructiva(s) (también "lina"), construcción(es), o agregar / eliminar / retirar un piso.
+   "construcción legal / común" no es línea (son porcentajes / bien común). */
+function c2mencionaLineas(obs){
+  var t=' '+c2norm(obs)+' ';t=t.replace(/construccion(?:es)? (?:comun|legal)(?:es)?/g,' ');
+  return /\blin(?:ea|a)s?\s+construc|\bconstruccion(?:es)?\b|\b(?:agreg|anad|adicion|incorpor|elimin|retir|quit|borr)[a-z]*\s+(?:[a-z0-9]+\s+){0,3}?pisos?\b/.test(t);
+}
+/* Porcentaje de bien común, terreno legal o construcción legal. */
+function c2mencionaPct(obs){var t=c2norm(obs);return /%|\bporcentajes?\b/.test(t)&&/\bbien(?:es)? comun(?:es)?\b|\bbc\b|\bterreno legal\b|\bconstruccion legal\b/.test(t);}
+function c2mencionaCrcUnidad(obs){return /\bcrc\b|\bpisos?\b|\bentradas?\b|\bunidad(?:es)?\b/.test(c2norm(obs));}
+function c2esPct(e){return !!e&&e.type==='cell'&&/%/.test(String(e.field||''))&&/bien(?:es)? comun|terreno legal|construccion legal/.test(c2norm(e.field));}
+function c2esLinea(e){return !!e&&e.report==='CON'&&['add','rem','nuevos','eliminados'].indexOf(e.type)>=0;}
 function c2inList(group,e){return ((group||{})[e.report]||[]).some(function(f){return c2campo(f)===c2campo(e.field);});}
 /* CRC renombrado: solo cambió el DV (dígito 24) y el código (primeros 23 dígitos) es el mismo. */
 function c2soloDV(a,b){a=txt(a);b=txt(b);return a.length===24&&b.length===24&&a!==b&&a.slice(0,23)===b.slice(0,23);}
@@ -4177,7 +4200,7 @@ function c2renPares(events,lados){
 function c2lotIndex(board,events){
   var idx=new Map();function lot(l){var x=idx.get(l);if(!x){x={A:new Set(),B:new Set(),ev:new Map()};idx.set(l,x);}return x;}
   board.forEach(function(c){if(!c.RES)return;['A','B'].forEach(function(side){if(c[side])c[side].rows.forEach(function(r){var k=normKey(r[c.preset.key]);if(/^\d{24}$/.test(k)&&!c2bienComunCambio(k))lot(k.slice(0,14))[side].add(k);});});});
-  events.forEach(function(e){if(!/^\d{24}$/.test(e.key)||c2bienComunCambio(e.key)||c2esDV(e))return;var ev=lot(e.key.slice(0,14)).ev;if(!ev.has(e.key))ev.set(e.key,[]);ev.get(e.key).push(e);});
+  events.forEach(function(e){if(!/^\d{24}$/.test(e.key)||c2esDV(e))return;var ev=lot(e.key.slice(0,14)).ev;if(!ev.has(e.key))ev.set(e.key,[]);ev.get(e.key).push(e);});
   return idx;
 }
 /* Solo para filas que quedarían ⚠ SIN CAMBIO o ? NO ENCONTRADO. own = CRC de la fila (24 dígitos; solo cuenta en otro piso para CRC+PISO). Una fila con ID de lote (8 dígitos)
@@ -4199,7 +4222,10 @@ function c2ruidoSicun(e){
 function c2otraUnidad(idx,lot,code,esperado,otroPiso,floors,ignorarRenumeracion){
   var x=idx&&lot?idx.get(lot):null;if(!x)return null;
   var own=code&&code.length===24?code:'';
-  function campos(k){return Array.from(new Set((x.ev.get(k)||[]).filter(function(e){return !esperado||esperado(e);}).map(function(e){return e.report+' · '+e.field;})));}
+  function etiqueta(e){return e.type==='rename'?'CRC '+e.before+' → '+e.after:e.report+' · '+e.field;}
+  /* Los eventos de bien común solo entran cuando esperado() los permite (nunca sin filtro). */
+  function evs(k){return (x.ev.get(k)||[]).filter(function(e){return (esperado||!c2bienComunCambio(k))&&(!esperado||esperado(e));});}
+  function campos(k){return Array.from(new Set(evs(k).map(etiqueta)));}
   function lista(crcs,fmt){return crcs.slice(0,3).map(fmt).join(', ')+(crcs.length>3?' +'+(crcs.length-3):'');}
   function todos(crcs){return Array.from(new Set([].concat.apply([],crcs.map(campos))));}
   if(own&&!x.B.has(own)&&!ignorarRenumeracion){var nuevos=Array.from(x.B).filter(function(k){return !x.A.has(k)&&!(k.slice(16,18)==='99'||k.slice(18,20)==='99'||k.slice(20,22)==='99');}).sort();
@@ -4219,7 +4245,7 @@ function c2otraUnidad(idx,lot,code,esperado,otroPiso,floors,ignorarRenumeracion)
       return {detalle:detalle,texto:detalle,campos:Array.from(camposPiso),crcs:[own],otroPiso:true};
     }
   }
-  function coinciden(k){var l=x.ev.get(k)||[];return Array.from(new Set((esperado?l.filter(esperado):l).map(function(e){return e.report+' · '+e.field;})));}
+  function coinciden(k){return Array.from(new Set(evs(k).map(etiqueta)));}
   var otras=Array.from(x.ev.keys()).filter(function(k){return k!==own&&coinciden(k).length;}).sort();
   if(!otras.length)return null;
   var d=lista(otras,function(k){return k+' ('+coinciden(k).join(', ')+')';});
@@ -4291,13 +4317,42 @@ function c2rows(){
        observación menciona ese grupo: en OTRO CAMBIO como cambio declarado; en APLICA como "otro campo" (nunca da VERIFICADO) y, si está en
        otra unidad del lote, solo como nota. En NO APLICA o sin mención se ignoran. Siempre dentro del mismo lote. */
     var areaFila=['VAL_AREA_TERR_PISO','VAL_RECAPITULACION_AREA'].indexOf(c2mapKey(row.validator))>=0||!!(map&&c2inList(map.observados,{report:'CON',field:'Área Verificada'}));
-    var mencion={area:c2mencionaArea(row.observation),via:c2mencionaVia(row.observation),categoria:c2mencionaCategoria(row.observation)}, ignorado={area:false,via:false}, declarados=new Set();
+    var mencion={area:c2mencionaArea(row.observation),via:c2mencionaVia(row.observation),categoria:c2mencionaCategoria(row.observation),bc:c2mencionaBC(row.observation),lineas:c2mencionaLineas(row.observation),pct:c2mencionaPct(row.observation),cc:c2mencionaCC(row.observation),entrada:c2mencionaEntrada(row.observation)}, ignorado={area:false,via:false}, declarados=new Set();
     function grupoPropio(g,e){return g==='area'?areaFila:!!(map&&(e.report==='ING'?c2reports(map).indexOf('ING')>=0:c2inList(map.observados,e)));}
     function declarable(e){var g=c2grupoCambio(e);return !!g&&!grupoPropio(g,e)&&mencion[g]&&(row.state==='OTRO CAMBIO'||row.state==='APLICA');}
+    /* Bien común del mismo lote: solo (a) validadores de nivel LOTE (fecha de piso, área de terreno por piso) con un campo que observan,
+       respetando el piso de la fila o del mensaje; y (b) OTRO CAMBIO cuya observación menciona el bien común y declara el grupo del cambio.
+       Nunca otro lote, nunca el recálculo automático (más abajo) ni lo que la observación no menciona. */
+    var loteFila=['VAL_FECHA_PISO','VAL_AREA_TERR_PISO'].indexOf(c2mapKey(row.validator))>=0, pisosFila=[];
+    if(txt(row.piso).trim())pisosFila.push(c2floor(row.piso));
+    else{var rp=/\bpisos?\s*(?:n[°º.o]*\s*)?(\d+(?:\s*(?:,|y|e)\s*\d+)*)/g,mp,tm=c2norm(row.message);while((mp=rp.exec(tm)))(mp[1].match(/\d+/g)||[]).forEach(function(d){pisosFila.push(c2floor(d));});}
+    function grupoDeclaradoOC(e){if(row.state!=='OTRO CAMBIO')return false;var g=c2grupoCambio(e);
+      return (!!g&&mencion[g])||(c2esCategoria(e)&&mencion.categoria)||(c2esPct(e)&&mencion.pct)||(c2esLinea(e)&&mencion.lineas)||declaradoCC(e);}
+    function bcPermitido(e){
+      if(!lotKey||!/^\d{14}/.test(e.key||'')||e.key.slice(0,14)!==lotKey||e.type==='rename'||e.type==='crcmatch')return false;
+      if(loteFila&&e.type==='cell'&&map&&c2inList(map.observados,e)){var fl=floors(e);return !(pisosFila.length&&fl&&fl.length&&!fl.some(function(p){return pisosFila.indexOf(p)>=0;}));}
+      return row.state==='OTRO CAMBIO'&&mencion.bc&&!!grupoDeclaradoOC(e);
+    }
+    /* OTRO CAMBIO: líneas de construcción (CON · renglón agregado / retirado, registro nuevo / eliminado) y porcentajes de bien común / terreno legal /
+       construcción legal, solo si la observación los menciona y el mapa no los observa. Siempre dentro del mismo lote. */
+    function declaradoCC(e){return row.state==='OTRO CAMBIO'&&mencion.cc&&common(e.key)&&e.key!==code&&e.report==='CON'&&(c2esLinea(e)||(e.type==='cell'&&C2_CC_CAMPOS.indexOf(c2campo(e.field))>=0));}
+    function declaradoLineaPct(e){return declaradoCC(e)||row.state==='OTRO CAMBIO'&&((mencion.lineas&&c2esLinea(e)&&!(map&&Object.prototype.hasOwnProperty.call(map.observados||{},e.report)))||(mencion.pct&&c2esPct(e)&&!(map&&c2inList(map.observados,e))));}
+    /* NO APLICA: renglón agregado / retirado que explica otra hoja (APLICA u OTRO CAMBIO) sobre el mismo CRC y piso. */
+    function explicaLinea(e){return (claims.get(e.key)||[]).find(function(x){
+      if(x.row.validator===row.validator||['APLICA','OTRO CAMBIO'].indexOf(x.row.state)<0)return false;
+      var xp=c2floor(x.row.piso||''),ep=floors(e)||[];if(xp&&ep.length&&ep.indexOf(xp)<0)return false;
+      return (!!x.map&&Object.prototype.hasOwnProperty.call(x.map.observados||{},e.report))||(x.row.state==='OTRO CAMBIO'&&e.report==='CON'&&c2mencionaLineas(x.row.observation));
+    });}
     function allowed(e,attribution){
-      if(common(e.key)&&e.key!==code)return false;
+      if(common(e.key)&&e.key!==code&&!bcPermitido(e))return false;
       if((e.type==='rename'||e.type==='crcmatch')&&(common(e.before)||common(e.after))&&e.before!==code&&e.after!==code)return false;
       if(e.type==='cell'&&/bien com/i.test(stripAccents(String(e.field||'')))){var a=txt(e.before).trim(),b=txt(e.after).trim();if((!a&&/^0+([.,]0+)?$/.test(b))||(!b&&/^0+([.,]0+)?$/.test(a)))return false;}
+      if(declaradoLineaPct(e)){
+        if(!lotKey||!/^\d{14}/.test(e.key||'')||e.key.slice(0,14)!==lotKey)return false;
+        if(attribution)declarados.add(e);
+        return true;
+      }
+      if(row.state==='NO APLICA'&&(e.type==='add'||e.type==='rem')){var expl=explicaLinea(e);if(expl){if(attribution)addNote('cambio atribuido a '+expl.row.validator);return false;}}
       var grupo=c2grupoCambio(e), declarado=false;
       if(grupo){
         var propio=grupoPropio(grupo,e);declarado=declarable(e);
@@ -4375,6 +4430,8 @@ function c2rows(){
     }
     if(omitirConfirmado)return;
     var paso3=null, sigueMalAntes='', catSinGuardar=row.state==='OTRO CAMBIO'&&mencion.categoria;
+    /* La observación declara un cambio concreto (bien común, líneas, porcentajes, entradas): si no está, nunca sugerir NO APLICA ni falso error. */
+    var declaraConcreto=row.state==='OTRO CAMBIO'&&(mencion.lineas||mencion.pct||mencion.entrada||mencion.cc||(mencion.bc&&(mencion.area||mencion.via||mencion.categoria)));
     if(status==='⚠ SIN CAMBIO EN SICUN'){
       var tfin=c2estadoFinal(BOARD_(),row,renNuevo?renNuevo.after:code);
       if(tfin&&c2tieneCampos(tfin)){
@@ -4386,20 +4443,24 @@ function c2rows(){
           if(cambioIni)sigueMalAntes=c2prefijoNivel(tfin,g3)+c2reglasTxt(tfin,g3)+c2queHacer(tfin,g3);}   /* (a) se aplica tras el paso 2 */
         else if(cambioIni){status=C2_CUMPLE;paso3={caso:'cumple',reglas:[]};addNote('Cumple en SICUN: '+tfin.txt+' · corregido antes de la descarga ANTES');addNote(notaIni);}
         else if(catSinGuardar)paso3={caso:'categoria',reglas:[]};
+        else if(declaraConcreto)paso3={caso:'declarado',reglas:[]};
         else {paso3={caso:'falsoError',reglas:tfin.reglas};addNote('Sin cambio desde la validación: '+tfin.txt+' según las reglas; posible falso error, si es así marcar NO APLICA');}
         if(tfin.extra)addNote('Ojo, además: '+tfin.extra);}}
     else if((status==='✔ VERIFICADO'||status==='✔ CAMBIÓ'||status==='✔ CAMBIÓ (renombrado)')&&!removed&&txt(row.message).trim()){   /* cambió, pero ¿quedó bien? reglas del mensaje (paso 3) sobre el DESPUÉS */
       var ren=hits.concat(otros,dvs).filter(function(e){return (e.type==='rename'||e.type==='crcmatch')&&e.before===code&&/^\d{24}$/.test(e.after);})[0];
       var tok=c2estadoFinal(BOARD_(),row,ren?ren.after:code);
       if(tok&&c2tieneCampos(tok)){if(!tok.cumple)status=c2prefijoNivel(tok,c2grupoRegla(row))+c2reglasTxt(tok,c2grupoRegla(row))+c2queHacer(tok,c2grupoRegla(row));if(tok.extra)addNote('Ojo, además: '+tok.extra);}}
+    /* VAL_CRC + OTRO CAMBIO que menciona CRC, piso, entrada o unidad: otra unidad del lote con renombre real (no solo DV) por huella (RES.renombrados). */
+    function renOtra(e){return row.state==='OTRO CAMBIO'&&c2mapKey(row.validator)==='VAL_CRC'&&c2mencionaCrcUnidad(row.observation)&&e.type==='rename'&&!c2esDV(e)&&e.key===e.after&&e.before!==code&&e.after!==code&&!common(e.before)&&!common(e.after)&&!!lotKey&&e.before.slice(0,14)===lotKey&&e.after.slice(0,14)===lotKey;}
     var otra=null;if(code&&(status==='⚠ SIN CAMBIO EN SICUN'||status==='? NO ENCONTRADO')&&BOARD_().some(function(c){return !!c.RES;})){
-      if(!lotIdx)lotIdx=c2lotIndex(BOARD_(),events);otra=c2otraUnidad(lotIdx,lotKey,code,row.state==='OTRO CAMBIO'?function(e){return e.type==='cell'&&allowed(e,false);}:function(e){return allowed(e,false)&&!!map&&e.type==='cell'&&(c2inList(map.observados,e)||c2inList(map.relacionados,e));},split.otroPiso,floors,neutralDV);
+      if(!lotIdx)lotIdx=c2lotIndex(BOARD_(),events);otra=c2otraUnidad(lotIdx,lotKey,code,row.state==='OTRO CAMBIO'?function(e){return ((e.type==='cell'||declaradoLineaPct(e))&&allowed(e,false))||renOtra(e);}:function(e){return allowed(e,false)&&!!map&&e.type==='cell'&&(c2inList(map.observados,e)||c2inList(map.relacionados,e));},split.otroPiso,floors,neutralDV);
       if(otra)status=vanished&&!neutralDV?'✔ CAMBIÓ (CRC renombrado/eliminado)':row.state==='OTRO CAMBIO'?C2_OTRO_CAMBIO_LOTE:C2_OTRA_UNIDAD;}
     if(sigueMalAntes&&status==='⚠ SIN CAMBIO EN SICUN'){status=sigueMalAntes;addNote(notaIni);}
     /* Observación de categoría sin cambio en SICUN: nunca sugerir NO APLICA ni falso error; queda pendiente (revisar que se haya guardado). */
     if(status==='⚠ SIN CAMBIO EN SICUN'&&catSinGuardar){if(!paso3)paso3={caso:'categoria',reglas:[]};addNote(C2_CATEGORIA_SIN_GUARDAR);}
     /* QA5: OTRO CAMBIO sin ningún cambio en SICUN → corresponde NO APLICA (solo sugerencia; no cambia el estado). */
-    if(status==='⚠ SIN CAMBIO EN SICUN'&&row.state==='OTRO CAMBIO'&&(ignorado.area||ignorado.via))addNote(ignorado.area&&ignorado.via?'Solo cambió el área y vía, puerta o numeración; revisar la observación':ignorado.area?'Solo cambió el área (ajuste de editores); revisar la observación':'Solo cambió vía, puerta o numeración; revisar la observación');
+    if(status==='⚠ SIN CAMBIO EN SICUN'&&declaraConcreto&&!catSinGuardar){if(!paso3)paso3={caso:'declarado',reglas:[]};addNote(C2_DECLARADO_NO_ENCONTRADO);}
+    else if(status==='⚠ SIN CAMBIO EN SICUN'&&row.state==='OTRO CAMBIO'&&(ignorado.area||ignorado.via))addNote(ignorado.area&&ignorado.via?'Solo cambió el área y vía, puerta o numeración; revisar la observación':ignorado.area?'Solo cambió el área (ajuste de editores); revisar la observación':'Solo cambió vía, puerta o numeración; revisar la observación');
     else if(status==='⚠ SIN CAMBIO EN SICUN'&&row.state==='OTRO CAMBIO'&&!catSinGuardar)addNote('Sugerencia: debería ser NO APLICA (OTRO CAMBIO sin cambio en SICUN)');
     /* QA5 4/5: aunque la fila ya tenga resultado, los cambios del dominio en otras unidades del lote se muestran como aviso (no cambian el estado). */
     if(!otra&&code&&code.length===24&&map&&[0,1].indexOf(c2bucket(status))>=0&&BOARD_().some(function(c){return !!c.RES;})){
@@ -4599,6 +4660,7 @@ function c2SinCambioDetalle(row){var p=row.paso3||{};
   if(p.caso==='sigueMal'){var g=c2grupoRegla(row),t={reglas:p.reglas||[],esperado:p.esperado,usoSugerido:p.usoSugerido,tallerRepuestos:p.tallerRepuestos,deberia:p.deberia};return '⚠ Sin cambio en SICUN · no se corrigió, '+(c2nivel(t,g)==='ADVERTENCIA'?'revisar: ':'sigue mal: ')+c2reglasTxt(t,g)+c2queHacer(t,g);}
   if(p.caso==='falsoError')return '⚠ Sin cambio en SICUN · el dato ya cumple la regla: posible falso error, si es así marcar NO APLICA';
   if(p.caso==='categoria')return '⚠ Sin cambio en SICUN · '+C2_CATEGORIA_SIN_GUARDAR;
+  if(p.caso==='declarado')return '⚠ Sin cambio en SICUN · '+C2_DECLARADO_NO_ENCONTRADO;
   return '⚠ Sin cambio en SICUN'+c2ObservadosDetalle(row,' · sigue igual: ')+' — revisa que se haya guardado';}
 function pubResultado(r){var b=c2bucket(r.result);if(b===2)return c2SinCambioDetalle(r);if(r.result.startsWith('ℹ NO APLICA pero SICUN cambió'))return r.result+' · qué hacer: cambiar la marca a APLICA u OTRO CAMBIO';return b===1?PUB_OTRO_CAMPO+c2EsperadoDetalle(r):b===7?PUB_OTRA_UNIDAD+(r.otraUnidad?' · '+r.otraUnidad:''):r.result;}
 function pubPayload(polygon,rows,key,includeObs,extra){
