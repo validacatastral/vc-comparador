@@ -500,7 +500,7 @@ input, select, textarea, button {max-width:100%;}
     <button type="button" class="rbtn" id="drvOpen">☁ Cargar desde Drive</button>
     <button type="button" class="rbtn" id="drvRepeat" disabled title="Sin última carga guardada">↻ Repetir última carga</button>
     <button type="button" class="rbtn" id="loteOpen">▶ Comparar todos (revisión final)</button>
-    <button type="button" id="avisoBtn" class="sub" aria-pressed="false" hidden title="Avisa con una notificación de Windows cuando termine un proceso largo y estés en otra pestaña o programa">🔔 Avisarme al terminar</button><span id="avisoMsg" class="sub" role="status"></span>
+    <button type="button" id="avisoBtn" class="rbtn" aria-pressed="false" hidden title="Avisa con una notificación de Windows cuando termine un proceso largo y estés en otra pestaña o programa">🔔 Avisarme al terminar</button><span id="avisoMsg" class="sub" role="status"></span>
     </div><div class="drive-key"><label>Clave de lectura <input id="drvKey" type="password" autocomplete="off"></label>
     <label><input id="drvRemember" type="checkbox"> Recordar clave de lectura en este navegador</label></div>
     <p>Configura la URL /exec en ⚙ Publicación. La carga manual sigue disponible.</p>
@@ -4784,6 +4784,7 @@ async function pubPost(url,payload){
     if(busy||!elegidos.length)return;busy=true;this.disabled=true;$('pubCancel').disabled=true;$('pubList').querySelectorAll('input').forEach(function(x){x.disabled=true;});
     try{await sessionQueueStart('publicar',elegidos);}catch(e){status('No se pudo guardar la cola: '+e.message);avisarFin('error','No se publicó ningún polígono');busy=false;$('pubCancel').disabled=false;$('pubList').querySelectorAll('input').forEach(function(x){x.disabled=false;});syncSend();return;}var publicados=0,conAviso=false;
     try{for(var n=0;n<elegidos.length;n++){var p=payloads[elegidos[n]];
+      avisarAvance('Publicando '+(n+1)+' de '+elegidos.length,n,elegidos.length);
       try{await sessionQueueBefore(p.poligono);await pubPost(url,p);await sessionQueueDone(p.poligono);guardarUltima(p);publicados++;status('Publicado: '+p.poligono+' · '+p.filas.length+' filas · '+new Date().toLocaleString('es-PE'));
         var aviso=await pubSubirReporte(url,p,reportes[p.poligono]);if(aviso){status('⚠ '+aviso);conAviso=true;}}
       catch(e){status('Error: '+p.poligono+' · '+e.message+(n<elegidos.length-1?' · No se enviaron: '+elegidos.slice(n+1).join(', '):''));break;}}}
@@ -5117,7 +5118,7 @@ function drvSelected(){return Array.from($('drvSectors').querySelectorAll('input
 function drvRenderSectors(){ $('drvSectors').innerHTML=DRV.sectors.map(function(s){return '<label style="display:inline-block;margin:6px"><input type="checkbox" value="'+esc(s)+'" checked> '+esc(drvSectorLabel(s))+'</label>';}).join('');}
 /* ============ Aviso de fin de proceso largo ============ */
 /* avisarFin(tipo,texto): punto en el ícono de la pestaña + título + (opcional) notificación de Windows, solo si el usuario no está mirando la página. Nunca lanza. */
-var AVISO={orig:null,link:null,href:null,img:null,tok:0,noti:null,colores:{ok:'#22c55e',parcial:'#f59e0b',error:'#ef4444'},clave:'vc-cmp-aviso',
+var AVISO={orig:null,link:null,href:null,img:null,tok:0,noti:null,curso:false,clave2:null,colores:{ok:'#22c55e',parcial:'#f59e0b',error:'#ef4444'},clave:'vc-cmp-aviso',
   msgBloqueado:'Chrome tiene bloqueados los avisos de esta página. Actívalos en el candado junto a la dirección.'};
 function avisoSoporta(){try{return typeof Notification!=='undefined'&&!!Notification;}catch(e){return false;}}
 function avisoPref(){try{return localStorage.getItem(AVISO.clave)==='1';}catch(e){return false;}}
@@ -5135,12 +5136,22 @@ function avisoDibujar(img,tipo){
   x.beginPath();x.arc(44,44,17,0,Math.PI*2);x.fillStyle=AVISO.colores[tipo];x.fill();
   return c.toDataURL('image/png');
 }
-function avisoIcono(tipo,tok){
+/* Pinta el ícono con dibujar(img) → dataURL. Una imagen que tarda solo pinta si su turno (tok) sigue vigente. */
+function avisoIcono(dibujar,tok){
   var link=AVISO.link||(AVISO.link=document.querySelector('link[rel~="icon"]'));if(!link)return;
   if(AVISO.href===null)AVISO.href=link.getAttribute('href')||'';
-  function poner(img){try{if(tok!==AVISO.tok)return;link.setAttribute('href',avisoDibujar(img,tipo));}catch(e){}}
+  function poner(img){try{if(tok!==AVISO.tok)return;link.setAttribute('href',dibujar(img));}catch(e){}}
   if(AVISO.img){poner(AVISO.img);return;}
   var img=new Image();img.onload=function(){AVISO.img=img;poner(img);};img.onerror=function(){};img.src=AVISO.href;
+}
+/* Anillo azul con borde blanco; se llena según hecho/total. Sin total: anillo completo. */
+function avisoAnillo(img,frac){
+  var c=document.createElement('canvas');c.width=c.height=64;var x=c.getContext('2d');
+  x.drawImage(img,0,0,64,64);
+  x.beginPath();x.arc(42,42,21,0,Math.PI*2);x.fillStyle='#ffffff';x.fill();
+  x.lineWidth=9;x.beginPath();x.arc(42,42,13,0,Math.PI*2);x.strokeStyle='#bfdbfe';x.stroke();
+  if(frac>0){x.beginPath();x.arc(42,42,13,-Math.PI/2,-Math.PI/2+Math.PI*2*Math.min(frac,1),false);x.strokeStyle='#1d4ed8';x.stroke();}
+  return c.toDataURL('image/png');
 }
 function avisoCerrarNoti(){try{if(AVISO.noti){AVISO.noti.onclick=null;AVISO.noti.close();}}catch(e){}AVISO.noti=null;}
 function avisoNoti(texto){
@@ -5152,24 +5163,42 @@ function avisoNoti(texto){
     AVISO.noti=n;
   }catch(e){}
 }
-function avisoRestaurar(){
+/* Deja título e ícono originales y cierra la notificación; siempre termina con el avance apagado. */
+function avisoLimpiar(){
   try{
-    AVISO.tok++;
+    AVISO.tok++;AVISO.curso=false;AVISO.clave2=null;
     if(AVISO.orig!==null&&document.title!==AVISO.orig)document.title=AVISO.orig;
     if(AVISO.link&&AVISO.href!==null&&AVISO.link.getAttribute('href')!==AVISO.href)AVISO.link.setAttribute('href',AVISO.href);
     avisoCerrarNoti();
   }catch(e){}
 }
+/* Al volver a la página se limpia el punto final, pero NO el avance de un proceso en curso. */
+function avisoRestaurar(){if(!AVISO.curso)avisoLimpiar();}
+/* avisarAvance(texto,hecho,total): título «⏳ texto · original» y anillo de avance en el ícono, mientras corre un proceso. Sin avisos de Windows. */
+function avisarAvance(texto,hecho,total){
+  try{
+    if(AVISO.orig===null)AVISO.orig=document.title;
+    var frac=total>0?Math.max(0,Math.min(1,(+hecho||0)/total)):1,clave=total>0?Math.round(frac*48):'lleno';
+    var t='⏳ '+String(texto||'Procesando').slice(0,60)+' · '+AVISO.orig;
+    AVISO.curso=true;if(document.title!==t)document.title=t;
+    if(clave===AVISO.clave2)return;   /* el ícono solo se redibuja si cambió el avance */
+    AVISO.clave2=clave;var tok=++AVISO.tok;
+    avisoIcono(function(img){return avisoAnillo(img,total>0?frac:1);},tok);
+  }catch(e){}
+}
+/* Red de seguridad: si un proceso termina sin llamar a avisarFin, el avance no se queda pegado. */
+function avisoCerrarAvance(){if(AVISO.curso)avisarFin('error','El proceso se interrumpió');}
 function avisarFin(tipo,texto){
   try{
-    if(!AVISO.colores[tipo])return;
-    if(document.visibilityState==='visible'&&document.hasFocus())return;
+    var hayAvance=AVISO.curso;AVISO.curso=false;AVISO.clave2=null;
+    if(!AVISO.colores[tipo]){if(hayAvance)avisoLimpiar();return;}
+    if(document.visibilityState==='visible'&&document.hasFocus()){avisoLimpiar();return;}
     if(AVISO.orig===null)AVISO.orig=document.title;
     var tok=++AVISO.tok;
     document.title=avisoPrefijo(tipo,texto)+AVISO.orig;
-    avisoIcono(tipo,tok);
+    avisoIcono(function(img){return avisoDibujar(img,tipo);},tok);
     avisoNoti(texto);
-  }catch(e){}
+  }catch(e){try{avisoLimpiar();}catch(x){}}
 }
 window.addEventListener('focus',avisoRestaurar);
 document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')avisoRestaurar();});
@@ -5193,7 +5222,7 @@ document.addEventListener('visibilitychange',function(){if(document.visibilitySt
   pintar();
 })();
 /* ============ Fin aviso ============ */
-async function drvAction(fn){if(DRV.busy)return;DRV.busy=true;$('drvError').textContent='';$('drvProgressText').textContent='Consultando Drive…';$('drvDialog').querySelectorAll('button,select,input').forEach(function(x){x.disabled=true;});try{await fn();}catch(e){$('drvError').textContent=e.message;}finally{DRV.busy=false;$('drvDialog').querySelectorAll('button,select,input').forEach(function(x){x.disabled=false;});cachePintar();sessionSchedule();}}
+async function drvAction(fn){if(DRV.busy)return;DRV.busy=true;$('drvError').textContent='';$('drvProgressText').textContent='Consultando Drive…';$('drvDialog').querySelectorAll('button,select,input').forEach(function(x){x.disabled=true;});try{await fn();}catch(e){$('drvError').textContent=e.message;}finally{DRV.busy=false;avisoCerrarAvance();$('drvDialog').querySelectorAll('button,select,input').forEach(function(x){x.disabled=false;});cachePintar();sessionSchedule();}}
 /* Carpetas de polígono (Validaciones_alfanuméricas / <pol>) de las dos raíces; solo lectura. */
 var DRV_RAIZ={};function drvRaiz(id){return DRV_RAIZ[id]||'validaciones';}
 async function drvPoligonos(){
@@ -5285,8 +5314,9 @@ async function drvCargar(retry){
       sinArchivos:auto?[]:Array.from(new Set(DRV.selected.map(function(s){return s.slice(-2);}))).filter(function(s){return !sectors.has(s);})};
   }
   var a=plan.a,b=plan.b,files=plan.files,got=plan.got,pend=files.filter(function(x){return !got[x.id];}),done=files.length-pend.length,cont=plan.cont;
+  function avisoDescarga(){avisarAvance('Bajando '+done+' de '+files.length,done,files.length);}
   function avance(){return done+' de '+files.length+' · '+cont.cache+' de caché · '+cont.drive+' bajados de Drive'+(CACHE.sinCache?' (sin caché en este navegador)':'');}
-  $('drvProgress').max=files.length;$('drvProgress').value=done;$('drvProgressText').textContent=avance();
+  $('drvProgress').max=files.length;$('drvProgress').value=done;$('drvProgressText').textContent=avance();avisoDescarga();
   var res=await drvPoolParcial(pend,async function(item){
     var file=await drvConReintento(function(){return drvFile(item,cont);},{aviso:function(n,ms){$('drvProgressText').textContent=avance()+' · reintento '+n+' de '+item.name+' en '+Math.round(ms/1000)+' s';}});
     if(!plan.poly && plan.bytes+file.size>DRV_TOTAL)throw new Error('La selección supera 150 MiB. Carga menos sectores.');
@@ -5307,7 +5337,7 @@ async function drvCargar(retry){
     plan.bytes+=bytes;plan.originalBytes+=file.size;
     got[item.id]={file:filter?data:file,preset:preset,headers:JSON.stringify(data.headers),side:item.lado||(item.day===a?'A':'B')};
     if(filter)$('drvFilterInfo').textContent='Filtrado a '+keys.size+' manzanas del polígono · '+(plan.bytes/1048576).toFixed(1)+' MiB de filas · '+(plan.originalBytes/1048576).toFixed(1)+' MiB de XLSX leídos';
-    $('drvProgress').value=++done;$('drvProgressText').textContent=avance();
+    $('drvProgress').value=++done;$('drvProgressText').textContent=avance();avisoDescarga();
   },plan.poly?1:3);
   var faltantes=drvFaltantes(res.fallos,a,plan.selected),excluidos=plan.auto?plan.auto.excluidos:[];drvRenderFaltantes(faltantes,excluidos);
   var todos=files.map(function(x){return got[x.id];}).filter(Boolean);
@@ -5325,6 +5355,7 @@ async function drvCargar(retry){
   var grouped={};todos.forEach(function(x){if(!x.file)return;var k=x.preset.id+'|'+x.side;(grouped[k]||(grouped[k]=[])).push(x);});
   for(var k of Object.keys(grouped)){var group=grouped[k],i=BOARD_().findIndex(function(c){return c.preset.id===group[0].preset.id;}),list=group.map(function(x){return x.file;});group.forEach(function(x){x.file=null;});
     await new Promise(function(resolve,reject){loadInto(i,group[0].side,list,function(errors){if(errors.length)reject(new Error(errors.join(' ')));else resolve();},!!plan.poly);});}
+  avisarAvance('Comparando');await new Promise(function(r){setTimeout(r,30);});   /* cede un instante para que se vea el título */
   runAll();renderDistTabs();
   // Con faltantes de descarga, los polígonos de esos sectores no se pueden publicar hasta reintentar (solo en memoria).
   plan.target.descarga=faltantes.map(function(f){return {sector:f.sector,texto:'S'+f.sector+' · '+f.tipo+' · '+f.lado+' '+f.day};});
@@ -5334,15 +5365,15 @@ async function drvCargar(retry){
   c2invalidate();c2renderNow();
   $('drvProgressText').textContent=avance()+(faltantes.length?' · Carga PARCIAL: faltaron '+faltantes.length+' archivo(s) (lista abajo). Pulsa «Reintentar faltantes» antes de cerrar; los polígonos de esos sectores no se pueden publicar hasta completarlos.':' · Carga y comparación completadas.')+(plan.sinArchivos.length?' · Sin archivos en esas fechas: '+plan.sinArchivos.map(function(s){return 'S'+s;}).join(', '):'')+(excluidos.length?' · Sectores excluidos: '+excluidos.map(function(e){return 'S'+e.sector;}).join(', ')+' (lista abajo)':'')+(plan.auto&&plan.auto.avisos.length?' · '+plan.auto.avisos.join(' · '):'')+($('gapPanel').classList.contains('hidden')?'':' · Revisa los avisos de reportes faltantes.');
   DRV.files=[];if(!faltantes.length)DRV.plan=null;sessionSave().catch(function(){});
-  return {faltantes:faltantes.length,poligono:plan.poly?plan.poly.code:''};
+  return {faltantes:faltantes.length,excluidos:excluidos.length,poligono:plan.poly?plan.poly.code:''};
 }
 /* Entrada común de drvLoad, drvRepeat y drvRetry: avisa al terminar y, si falla, vuelve a lanzar el mismo error (lo muestra drvAction). */
 async function drvCargarAviso(retry){
   var r;
   try{r=await drvCargar(retry);}
   catch(e){avisarFin('error','La carga desde Drive falló');throw e;}
-  var cod=avisoCod(r&&r.poligono),n=r&&r.faltantes||0;
-  if(n)avisarFin('parcial','Carga parcial'+(cod?' · polígono '+cod:'')+': faltaron '+n+' archivo'+(n===1?'':'s'));
+  var cod=avisoCod(r&&r.poligono),n=r&&r.faltantes||0,ex=r&&r.excluidos||0;
+  if(n||ex)avisarFin('parcial','Carga parcial'+(cod?' · polígono '+cod:'')+(n?': faltaron '+n+' archivo'+(n===1?'':'s'):'')+(ex?(n?' · ':': ')+ex+' sector'+(ex===1?'':'es')+' excluido'+(ex===1?'':'s'):''));
   else avisarFin('ok','Carga completa'+(cod?' · polígono '+cod:''));
 }
 $('drvLoad').addEventListener('click',function(){drvAction(function(){return drvCargarAviso(false);});});
@@ -5352,6 +5383,7 @@ $('drvRepeat').addEventListener('click',function(){
   if(!drvAbrir())return;$('drvManual').checked=false;$('drvManualBox').hidden=true;
   drvAction(async function(){
     try{
+    avisarAvance('Consultando Drive');
     drvOptions('drvPolygon',await drvPoligonos(),c.polygon);if($('drvPolygon').value!==c.polygon)throw new Error('El polígono de la última carga ('+(c.polygonName||c.polygon)+') ya no está en Drive. Usa ☁ Cargar desde Drive.');
     $('drvProgressText').textContent='Repitiendo: polígono '+(c.polygonName||'')+' · '+(c.districtName||'');
     await drvPasoRevisor();
@@ -5493,7 +5525,7 @@ async function loteIndice(folder){
   function marcados(){return Array.from($('loteList').querySelectorAll('input:checked')).map(function(x){return x.value;});}
   async function accion(fn){if(L.busy)return;L.busy=true;$('loteError').textContent='';controles().forEach(function(x){x.disabled=true;});
     try{await fn();}catch(e){$('loteError').textContent=e.message;}
-    finally{L.busy=false;controles().forEach(function(x){x.disabled=x.dataset.off==='1';});sync();}}
+    finally{L.busy=false;avisoCerrarAvance();controles().forEach(function(x){x.disabled=x.dataset.off==='1';});sync();}}
   function linea(host,text){var d=document.createElement('div');d.textContent=text;host.appendChild(d);}
   /* Lista con casillas: lo que no se puede recorrer queda deshabilitado con su motivo, igual que en "Publicar pendientes". */
   function render(info){
@@ -5600,7 +5632,7 @@ async function loteIndice(folder){
     var hechos=await loteCorrer(elegidos,
       L.modo==='manual'?function(code){var r=loteResultado(code,L.prep);delete L.prep.payloads[code];return r;}:procesarDrive,
       publicar?function(payload){payload.k=key;return pubPost(url,payload);}:null,
-      function(n,total,code,fase){$('loteProgress').value=n;$('loteProgressText').textContent=fase==='fin'?total+' de '+total+' · Lote terminado.':'Polígono '+(n+1)+' de '+total+' · '+code+' · '+fase;},null,function(p,reporte){return pubSubirReporte(url,p,reporte);},publicar?function(stage,code){return stage==='before'?sessionQueueBefore(code):sessionQueueDone(code);}:null);
+      function(n,total,code,fase){if(fase!=='fin')avisarAvance('Polígono '+(n+1)+' de '+total,n,total);$('loteProgress').value=n;$('loteProgressText').textContent=fase==='fin'?total+' de '+total+' · Lote terminado.':'Polígono '+(n+1)+' de '+total+' · '+code+' · '+fase;},null,function(p,reporte){return pubSubirReporte(url,p,reporte);},publicar?function(stage,code){return stage==='before'?sessionQueueBefore(code):sessionQueueDone(code);}:null);
     var host=$('loteResumen');host.textContent='';linea(host,'Resumen · '+DISTRICTS[CUR].name+' · UBIGEO '+L.ubigeo);
     loteResumen(hechos.concat(previos)).lineas.forEach(function(t){linea(host,t);});
     // Lo ya recorrido no se vuelve a enviar: hay que buscar de nuevo para repetir.
