@@ -54,3 +54,9 @@ assert.strictEqual(r.result,SIN);assert(/sigue mal/.test(r.det),todo(r));assert(
 // k) 020304 → 010101 sin CIIU: confirmado
 r=run(board('020304','010101'),fila('OTRO CAMBIO','',INI0));
 assert(/^✔/.test(r.result),'k: '+todo(r));console.log('ok k · '+r.result);
+// l) el verbo cuenta solo con «se» delante o como primera palabra
+[['CRC CORRECTO; UNIDADES CREADAS SIN SUSTENTO POR TANTO NO SE MODIFICAN AREAS',false],
+ ['CRC CORRECTO; OTROS CAMBIOS INVOLUCRAN UNA ACUMULACIÓN, POR ENDE NO SE PROCEDE A OTRAS MODFICACIONES',false],
+ ['SE AJUSTA ÁREA OCUPADA',true],['SE MODICO CODIGO EN USO A 010101',true],['MODIFICADO CODIGO DE USO',true],['CORREGIDO CIIU',true],['SE ELIMINO LA LINEA',true],['SE REDUCE EL AREA',true]
+].forEach(function(c){assert.strictEqual(T.decl(c[0]),c[1],c[0]);});
+console.log('ok l · verbo con «se» o primera palabra; ajust*');

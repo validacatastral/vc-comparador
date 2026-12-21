@@ -4016,11 +4016,12 @@ function c2esCategoria(e){return !!e&&e.type==='cell'&&e.report==='CON'&&['puert
 /* Mención de categoría: categoría / ventana (con errores de tipeo: cateogria, categora, ventna, ventnana), techo(s), muro(s), PV
    o combinaciones tipo "C-C-D". "compra venta" o "tienda de venta" no cuentan. */
 function c2mencionaCategoria(obs){return /\bcate(?:g|og)[a-z]*|\bvent[a-z]*n[a-z]*\b|\btechos?\b|\bmuros?\b|\bpv\b|\b[a-i]-[a-i]-[a-i]\b/.test(c2norm(obs));}
-/* La observación declara un cambio (verbo de cambio: modificó, agregó, eliminó, corrigió…). Las negaciones («no se modifica», «no se procede», «sin cambio») no cuentan. */
+/* La observación declara un cambio (verbo de cambio precedido de «se» o como primera palabra: se modificó, se agregó, corregido…). Las negaciones («no se modifica», «no se procede», «sin cambio») no cuentan. */
 function c2declaraCambio(obs){
   var t=c2norm(obs);if(!t)return false;
-  t=t.replace(/\bno se (?:modific\w*|procede\w*|cambi\w*|corrig\w*|corrij\w*|agreg\w*|elimin\w*|retir\w*|actualiz\w*)|\bsin cambios?\b|\bno corresponde\b|\bcrc correcto\b/g,' ');
-  return /\b(?:modific\w*|modico\w*|agreg\w*|anad\w*|elimin\w*|retir\w*|quit\w*|cambi\w*|corrig\w*|corrij\w*|actualiz\w*|reduc\w*|ampli\w*|disgreg\w*|registr\w*|crea\w*|creo|asign\w*)/.test(t);
+  t=t.replace(/\bno se \w+|\bsin cambios?\b|\bno corresponde\b|\bcrc correcto\b/g,' ');
+  /* el verbo cuenta solo con «se » delante («se modifico», «se agrega») o como primera palabra («modificado …») */
+  return /(?:^\s*|\bse\s+)(?:modific\w*|modico\w*|agreg\w*|anad\w*|elimin\w*|retir\w*|quit\w*|cambi\w*|corrig\w*|correg\w*|corrij\w*|actualiz\w*|ajust\w*|reduc\w*|ampli\w*|disgreg\w*|registr\w*|crea\w*|creo|asign\w*)/.test(t);
 }
 var C2_DECLARA_CAMBIO_SIN_GUARDAR='La observación dice que se hizo un cambio, pero no está en SICUN: revisar que se haya guardado';
 var C2_DECLARADO_NO_ENCONTRADO='La observación dice que se hizo un cambio, pero no se encontró en SICUN; revisar';
