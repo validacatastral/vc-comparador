@@ -2413,6 +2413,8 @@ function c2mapRow(row){
     m[kind][rep].forEach(function(f){if(!list.some(function(x){return c2campo(x)===c2campo(f);}))list.push(f);});});});});
   return out;
 }
+/* VAL_USO_CIIU: uso 020304 (comercial no identificado) en el DESPUÉS no lleva CIIU → sugerir NO APLICA (no cambia el resultado). */
+var USO_SIN_CIIU='020304';
 function c2usoDespues(board,code){
   var c=board.find(function(x){return x.preset&&x.preset.id==='UA'&&x.B&&x.B.headers;});if(!c||!code)return '';
   var h=c.B.headers.find(function(x){return c2campo(x)==='codigodeuso';});if(!h)return '';
@@ -2508,7 +2510,7 @@ var REGLAS_ACCION={
     R4H:'cambiar la condición del titular',R6O:'quitar documento y partida',
     R5:'la condición debe ser POSEEDOR',R5C:'poner POSEEDOR o cambiar el documento',
     R13:'llenarla'},
-  USO:{R1:'registrarlo',R2:'elegir uno del glosario',R3A:'poner el CIIU del negocio o cambiar el uso',
+  USO:{R1:'registrarlo',R2:'elegir uno del glosario',R3A:'poner el CIIU del negocio',
     R3B:'poner el CIIU o explicar en Observaciones por qué no',R3C:'explicar en Observaciones, o corregir el estado de conservación si sí está terminada',
     R4A:'cambiar el CIIU o el uso',
     R4B:'cambiar el CIIU o el uso',R5:'registrarlo',
@@ -3111,10 +3113,6 @@ function validar(r, ctx){
       r.esperado = "Sin CIIU (local desocupado)";
       sugerirUsos();
       H("R9","El uso indica local desocupado, pero la línea declara el CIIU "+ciiu+". Revisar si el uso debió ser el específico de esa actividad o si el CIIU sobra.",["uso","ciiu"]);
-    }else if(!comun){
-      /* SICUN marca «código de actividad económica (CIIU) no debe estar vacío» para 020304 sin CIIU: no cumple (igual que SICUN). */
-      r.esperado = "CIIU del negocio";
-      H("R3A","El uso "+uso+" (comercial no identificado) sin CIIU: SICUN exige el CIIU de la actividad. Poner el CIIU del negocio o cambiar el uso.",["ciiu"]);
     }else{
       r.esperado = "N/A (sin actividad)";
       H("R7","Uso comercial no identificado: local desocupado, sin actividad que declarar. Se reporta para sustento del informe.");
@@ -3129,10 +3127,7 @@ function validar(r, ctx){
   if(comun){ r.esperado = "N/A (uso común)"; return hits; }
 
   var esp = CIIU[uso];
-  if(!esp.length){
-    /* 020302 (estacionamiento o depósito en edificio de oficinas) sin CIIU: SICUN lo marca como vacío. */
-    if(uso==="020302" && !ciiu){ r.esperado = "CIIU del negocio"; H("R3A","El uso "+uso+" (estacionamiento o depósito en edificio de oficinas) sin CIIU: SICUN exige el CIIU de la actividad. Poner el CIIU del negocio o cambiar el uso.",["ciiu"]); return hits; }
-    r.esperado = "N/A"; return hits; }
+  if(!esp.length){ r.esperado = "N/A"; return hits; }
   fijarEsperado(esp);
 
   if(!ciiu){
@@ -4515,7 +4510,7 @@ function c2rows(){
     if(status==='⚠ SIN CAMBIO EN SICUN'&&declaraConcreto&&!catSinGuardar){if(!paso3)paso3={caso:'declarado',reglas:[]};addNote(C2_DECLARADO_NO_ENCONTRADO);}
     else if(status==='⚠ SIN CAMBIO EN SICUN'&&row.state==='OTRO CAMBIO'&&(ignorado.area||ignorado.via))addNote(ignorado.area&&ignorado.via?'Solo cambió el área y vía, puerta o numeración; revisar la observación':ignorado.area?'Solo cambió el área (ajuste de editores); revisar la observación':'Solo cambió vía, puerta o numeración; revisar la observación');
     else if(status==='⚠ SIN CAMBIO EN SICUN'&&declaraGen&&!catSinGuardar){if(!paso3)paso3={caso:'declaraCambio',reglas:[]};if(paso3.caso==='declaraCambio')addNote(C2_DECLARA_CAMBIO_SIN_GUARDAR);}
-    else if(status==='⚠ SIN CAMBIO EN SICUN'&&row.state==='OTRO CAMBIO'&&!catSinGuardar&&!(c2mapKey(row.validator)==='VAL_USO_CIIU'&&tfin&&!tfin.cumple&&(tfin.reglas||[]).indexOf('R3A')>=0))addNote('Sugerencia: debería ser NO APLICA (OTRO CAMBIO sin cambio en SICUN)');
+    else if(status==='⚠ SIN CAMBIO EN SICUN'&&row.state==='OTRO CAMBIO'&&!catSinGuardar)addNote('Sugerencia: debería ser NO APLICA (OTRO CAMBIO sin cambio en SICUN)');
     /* QA5 4/5: aunque la fila ya tenga resultado, los cambios del dominio en otras unidades del lote se muestran como aviso (no cambian el estado). */
     if(!otra&&code&&code.length===24&&map&&[0,1].indexOf(c2bucket(status))>=0&&BOARD_().some(function(c){return !!c.RES;})){
       if(!lotIdx)lotIdx=c2lotIndex(BOARD_(),events);
@@ -4528,6 +4523,7 @@ function c2rows(){
       if(otraDecl)addNote('Aviso: también '+otraDecl.texto.charAt(0).toLowerCase()+otraDecl.texto.slice(1)+' (declarado en la observación)');}
     /* Referencia otras validaciones (columna del Excel del validador): solo aviso de revisión, nunca error. */
     if(row.referencia)addNote('Aviso · referencia otras validaciones: '+row.referencia.slice(0,200));
+    if(status==='⚠ SIN CAMBIO EN SICUN'&&!catSinGuardar&&!declaraGen&&c2mapKey(row.validator)==='VAL_USO_CIIU'&&tfin&&tfin.cumple&&/\bR7\b/.test(tfin.txt))addNote('Sugerencia: debería ser NO APLICA (comercial no identificado no lleva CIIU)');
     if(split.otroPiso.length&&!(otra&&otra.otroPiso))addNote('otro piso cambió: '+c2cambiosTxt(split.otroPiso,3));
     var used=hits.concat(otros).filter(function(e){return e.type!=='crcmatch'||c2esDV(e);}), campos=c2bucket(status)===2?'':Array.from(new Set(used.map(function(e){return e.report+' · '+e.field;}))).join(' | ');
     if(otra)campos=otra.campos.join(' | ');   /* campos de las OTRAS unidades (solo nombres) */
