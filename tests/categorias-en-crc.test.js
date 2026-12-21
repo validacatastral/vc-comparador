@@ -95,9 +95,9 @@ for(var c of casos){
   r=run(board(base,[unidad(U1,c[1]),unidad(U2),unidad(OTRO)]),[fila('VAL_CRC',U1,'OTRO CAMBIO',c[0])]);
   assert.strictEqual(r[0].result,'✔ CAMBIÓ','«'+c[0]+'»: '+r[0].result);assert(r[0].campos.indexOf('CON · '+c[2])>=0,r[0].campos);
 }
-// Sin mención, el mismo cambio de categoría no cuenta en VAL_CRC (como antes).
+// Sin mención, el cambio de la MISMA unidad ya no es «declarado» pero cuenta como campo no anotado (otro-cambio-cualquier-reporte).
 r=run(board(base,[unidad(U1,{pv:'D'}),unidad(U2),unidad(OTRO)]),[fila('VAL_CRC',U1,'OTRO CAMBIO','se corrige el piso')]);
-assert.strictEqual(r[0].result.indexOf('⚠ SIN CAMBIO EN SICUN'),0,'sin mención: '+r[0].result);
+assert.strictEqual(r[0].result,'✔ CAMBIÓ (campo no anotado)','sin mención: '+r[0].result);
 // Mención de categoría + solo cambió el área: el área sigue sin contar.
 r=run(board(base,[unidad(U1,{area:'95.00'}),unidad(U2),unidad(OTRO)]),[fila('VAL_CRC',U1,'OTRO CAMBIO',OBS)]);
 assert.strictEqual(r[0].result.indexOf('⚠ SIN CAMBIO EN SICUN'),0,'categoría + área: '+r[0].result);assert(!/Área/.test(r[0].campos+r[0].change),r[0].change);
