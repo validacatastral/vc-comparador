@@ -4254,9 +4254,9 @@ function c2otraUnidad(idx,lot,code,esperado,otroPiso,floors,ignorarRenumeracion)
 }
 var C2_OTRA_UNIDAD='◐ CAMBIÓ OTRA UNIDAD DEL LOTE';
 /* OTRO CAMBIO + cambio real en otra unidad del lote = corregido (verificado, no pendiente). Minúsculas a propósito: c2bucket → 0. */
-var C2_OTRO_CAMBIO_LOTE='✔ CAMBIÓ (otra unidad del lote)';
+var C2_OTRO_CAMBIO_LOTE='✔ CAMBIÓ (otra unidad del lote)', C2_CAMPO_NO_ANOTADO='✔ CAMBIÓ (campo no anotado)';
 function pubResultadoSicun(r){
-  var s=txt(r.resultadoSicun||r.result),labels=['◐ NO APLICA pero sigue mal','◐ Cambió pero sigue mal','◐ Cambió, revisar','◐ CAMBIÓ OTRO CAMPO','◐ CAMBIÓ OTRA UNIDAD DEL LOTE','⚠ SIN CAMBIO EN SICUN','ℹ NO APLICA pero SICUN cambió','✔ NO APLICA CONFIRMADO','✔ VERIFICADO','✔ CAMBIÓ (CRC renombrado/eliminado)','✔ CAMBIÓ (renombrado)','✔ CAMBIÓ (eliminado)','✔ CAMBIÓ (otra unidad del lote)','✔ CAMBIÓ','✔ CUMPLE EN SICUN','? NO ENCONTRADO','SECTOR NO CARGADO','PENDIENTE DE COMPARACIÓN','ESTADO INVÁLIDO','LOTE AMBIGUO','⏸ Sin comparar','⚠ REVISAR A MANO'];
+  var s=txt(r.resultadoSicun||r.result),labels=['◐ NO APLICA pero sigue mal','◐ Cambió pero sigue mal','◐ Cambió, revisar','◐ CAMBIÓ OTRO CAMPO','◐ CAMBIÓ OTRA UNIDAD DEL LOTE','⚠ SIN CAMBIO EN SICUN','ℹ NO APLICA pero SICUN cambió','✔ NO APLICA CONFIRMADO','✔ VERIFICADO','✔ CAMBIÓ (CRC renombrado/eliminado)','✔ CAMBIÓ (renombrado)','✔ CAMBIÓ (eliminado)','✔ CAMBIÓ (otra unidad del lote)','✔ CAMBIÓ (campo no anotado)','✔ CAMBIÓ','✔ CUMPLE EN SICUN','? NO ENCONTRADO','SECTOR NO CARGADO','PENDIENTE DE COMPARACIÓN','ESTADO INVÁLIDO','LOTE AMBIGUO','⏸ Sin comparar','⚠ REVISAR A MANO'];
   var label=labels.find(function(x){return s.indexOf(x)===0;})||'Resultado no disponible';
   var rules=Array.from(new Set((s.match(/\bR\d+[A-Z]?\b/g)||[])));
   return label+(rules.length?': '+rules.join(', '):'');
@@ -4289,8 +4289,10 @@ function c2rows(){
     var lotKey=code.length===24?code.slice(0,14):lotCode, lm=/^\d{14}$/.test(lotKey||'')&&BOARD_().some(function(c){return !!c.RES;})?lotMatch(lotKey):null, wholeLot=level==='LOTE'||code.length===8;
     var mine=lm?lm.items.filter(function(it){return wholeLot||it.a===code||it.b===code;}):[];
     if(relevant.some(function(e){return e.type==='rename';}))mine=mine.filter(function(it){return it.type!=='revisar';});
+    var parKeys=new Set(code?[code]:[]);   /* la unidad de la fila y su par renombrado / emparejado (OTRO CAMBIO: cualquier reporte) */
     mine.forEach(function(it){
       if(it.type!=='cambio'&&it.type!=='swap')return;
+      if(code.length===24&&(it.a===code||it.b===code)){parKeys.add(it.a);parKeys.add(it.b);}
       var swap=it.type==='swap', dirs=!swap?[[it.a,it.b]]:wholeLot?[[it.a,it.b],[it.b,it.a]]:[[code,code===it.a?it.b:it.a]];
       relevant=relevant.filter(function(e){return !(e.key.length===24&&(e.key===it.a||e.key===it.b)&&(swap||['nuevos','eliminados','rename'].indexOf(e.type)>=0));});
       dirs.forEach(function(d){BOARD_().forEach(function(c){if(c.RES&&c.preset.id!=='ING')relevant=relevant.concat(c2rediff(c,d[0],d[1]));});});
@@ -4300,6 +4302,7 @@ function c2rows(){
        aunque ese reporte no lo haya emparejado (varios renglones por CRC); sus "(registro nuevo/eliminado)" del par se reemplazan por esa comparación. */
     if(!lados)lados=c2renLados(BOARD_());
     c2renPares(relevant,lados).filter(function(d){return wholeLot||d[0]===code||d[1]===code;}).forEach(function(d){
+      if(d[0]===code||d[1]===code){parKeys.add(d[0]);parKeys.add(d[1]);}
       BOARD_().forEach(function(c){if(!c.RES||c.preset.id==='ING')return;
         var propio=c.RES.renombrados.some(function(x){return x.de===d[0]&&x.a===d[1];});
         if(!d[2]&&!propio&&c.RES.renombrados.some(function(x){return x.de===d[0]||x.a===d[1];}))return;   /* ese reporte emparejó otro CRC (sin DV que lo desmienta): se respeta */
@@ -4347,6 +4350,7 @@ function c2rows(){
       var xp=c2floor(x.row.piso||''),ep=floors(e)||[];if(xp&&ep.length&&ep.indexOf(xp)<0)return false;
       return (!!x.map&&Object.prototype.hasOwnProperty.call(x.map.observados||{},e.report))||(x.row.state==='OTRO CAMBIO'&&e.report==='CON'&&c2mencionaLineas(x.row.observation));
     });}
+    var fuera=new Set();   /* OTRO CAMBIO: cambios de la misma unidad en un reporte que el mapa no usa (✔ CAMBIÓ (campo no anotado)) */
     function allowed(e,attribution){
       if(common(e.key)&&e.key!==code&&!bcPermitido(e))return false;
       if((e.type==='rename'||e.type==='crcmatch')&&(common(e.before)||common(e.after))&&e.before!==code&&e.after!==code)return false;
@@ -4378,7 +4382,10 @@ function c2rows(){
         var ya=ym(e.before),yd=ym(e.after);if(ya&&yd&&ya!==yd&&ya.slice(0,4)===yd.slice(0,4)){if(attribution)addNote('ADVERTENCIA: solo cambió el mes de '+e.field+' ('+e.before+' → '+e.after+'); no cuenta como cambio, resolver');return false;}}
       var owner=claimant(e);
       if((row.state==='NO APLICA'||row.state==='OTRO CAMBIO')&&owner){if(attribution)addNote('cambio de '+e.field+' atribuido a '+owner.row.validator);return false;}
-      if(row.state==='OTRO CAMBIO'&&e.report!=='CRC'&&!declarado&&!bcDecl(e)&&(!map||c2reports(map).indexOf(e.report)<0))return false;
+      if(row.state==='OTRO CAMBIO'&&e.report!=='CRC'&&!declarado&&!bcDecl(e)&&(!map||c2reports(map).indexOf(e.report)<0)){
+        if(!parKeys.has(e.key)||c2esLinea(e))return false;   /* otra unidad del lote sin mención no cuenta; líneas de construcción solo si la observación las menciona (declaradoLineaPct) */
+        if(attribution)fuera.add(e);
+      }
       return true;
     }
     /* APLICA que menciona el bien común: sus cambios del mismo lote entran como si fueran de la unidad de la fila (allowed() los limita a los campos del mapa). */
@@ -4456,6 +4463,8 @@ function c2rows(){
       var ren=hits.concat(otros,dvs).filter(function(e){return (e.type==='rename'||e.type==='crcmatch')&&e.before===code&&/^\d{24}$/.test(e.after);})[0];
       var tok=c2estadoFinal(BOARD_(),row,ren?ren.after:code);
       if(tok&&c2tieneCampos(tok)){if(!tok.cumple)status=c2prefijoNivel(tok,c2grupoRegla(row))+c2reglasTxt(tok,c2grupoRegla(row))+c2queHacer(tok,c2grupoRegla(row));if(tok.extra)addNote('Ojo, además: '+tok.extra);}}
+    /* OTRO CAMBIO cuyo único cambio es de la misma unidad en reportes que el mapa no usa: confirmado, con estado propio. Si hay algo del mapa o declarado, se mantiene ✔ CAMBIÓ. */
+    if(status==='✔ CAMBIÓ'&&row.state==='OTRO CAMBIO'&&fuera.size&&!hits.length&&otros.length&&otros.every(function(e){return fuera.has(e);})){status=C2_CAMPO_NO_ANOTADO;addNote('Cambió un campo que el validador no anota: '+names(otros));}
     /* VAL_CRC + OTRO CAMBIO que menciona CRC, piso, entrada o unidad: otra unidad del lote con renombre real (no solo DV) por huella (RES.renombrados). */
     function renOtra(e){return row.state==='OTRO CAMBIO'&&c2mapKey(row.validator)==='VAL_CRC'&&c2mencionaCrcUnidad(row.observation)&&e.type==='rename'&&!c2esDV(e)&&e.key===e.after&&e.before!==code&&e.after!==code&&!common(e.before)&&!common(e.after)&&!!lotKey&&e.before.slice(0,14)===lotKey&&e.after.slice(0,14)===lotKey;}
     var otra=null;if(code&&(status==='⚠ SIN CAMBIO EN SICUN'||status==='? NO ENCONTRADO')&&BOARD_().some(function(c){return !!c.RES;})){
