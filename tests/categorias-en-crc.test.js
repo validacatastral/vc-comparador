@@ -60,8 +60,9 @@ assert(/debería ser NO APLICA/.test(r[0].note),r[0].note);
 for(var nv of ['TIENDA DE VENTA','compra venta del inmueble']){
   assert(!T.men(nv),'no es categoría: '+nv);
   r=run(board(base,[unidad(U1,{pv:'D'}),unidad(U2),unidad(OTRO)]),[fila('VAL_CRC',U1,'OTRO CAMBIO',nv)]);
-  assert.strictEqual(r[0].result.indexOf('⚠ SIN CAMBIO EN SICUN'),0,nv+': '+r[0].result);
-  assert(!/Puertas y Ventanas/.test(r[0].campos+r[0].change),r[0].change);
+  /* no es categoría declarada, pero el cambio es de la misma unidad: cuenta como campo no anotado (otro-cambio-cualquier-reporte) */
+  assert.strictEqual(r[0].result,'✔ CAMBIÓ (campo no anotado)',nv+': '+r[0].result);
+  assert(/Puertas y Ventanas/.test(r[0].campos),r[0].campos);
 }
 
 // 6) NO APLICA con cambio de ventana: resultado igual que hoy (mención o no, da lo mismo).
