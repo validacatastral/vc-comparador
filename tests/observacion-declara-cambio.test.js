@@ -1,6 +1,5 @@
 /* (1) Observación que declara un cambio (verbo de cambio) y SICUN sin cambio: «⚠ Sin cambio en SICUN · La observación dice que se hizo un cambio,
-   pero no está en SICUN: revisar que se haya guardado»; nunca NO APLICA ni «posible falso error». (2) VAL_USO_CIIU: 020304 / 020302 sin CIIU NO cumplen
-   (igual que SICUN). Motor real, datos inventados. Uso: node tests/observacion-declara-cambio.test.js */
+   pero no está en SICUN: revisar que se haya guardado»; nunca NO APLICA ni «posible falso error». (2) 020304 / 020302 sin CIIU siguen cumpliendo (regla revertida). Motor real, datos inventados. Uso: node tests/observacion-declara-cambio.test.js */
 'use strict';
 var vm=require('vm'),assert=require('assert');
 var H=require('./estado-final-helper');
@@ -43,17 +42,19 @@ USO='010201';CI='';
 // h) categoría sin guardar: sigue el texto específico
 r=run(board('010201',null,'    ','C','C'),fila('OTRO CAMBIO','SE CAMBIO LA CATEGORIA DEL TECHO'));
 assert(/categoría/.test(r.det),'h: '+todo(r));assert.notStrictEqual(r.det,NUEVO);console.log('ok h · categoría específica');
-// i) APLICA, 020304 sin CIIU, sin cambio, obs vacía → sigue mal
+// i) 020304 sin CIIU cumple (el equipo lo acepta): sin observación de cambio → como antes (falso error / NO APLICA)
 var INI0={codigodeuso:'020304',codigodeactividadeconomicaciiu:''};
 r=run(board('020304'),fila('APLICA','',INI0));
-assert.strictEqual(r.result,SIN);assert(/^⚠ Sin cambio en SICUN · no se corrigió, sigue mal/.test(r.det),todo(r));assert(/poner el CIIU del negocio o cambiar el uso/.test(r.det),r.det);assert(!/ya cumple|NO APLICA|falso error/.test(todo(r)),todo(r));
-console.log('ok i · 020304 → '+r.det);
-// j) 020302 sin CIIU
+assert.strictEqual(r.result,SIN);assert(/posible falso error/.test(todo(r)),todo(r));assert.notStrictEqual(r.det,NUEVO);console.log('ok i · 020304 sin CIIU sin observación → '+r.det);
+// j) 020302 sin CIIU: esperado N/A, cumple
 r=run(board('020302'),fila('APLICA','',{codigodeuso:'020302',codigodeactividadeconomicaciiu:''}));
-assert.strictEqual(r.result,SIN);assert(/sigue mal/.test(r.det),todo(r));assert(!/ya cumple|falso error/.test(todo(r)));console.log('ok j · 020302 → '+r.det);
+assert.strictEqual(r.result,SIN);assert(/posible falso error/.test(todo(r)),todo(r));console.log('ok j · 020302 sin CIIU cumple');
 // k) 020304 → 010101 sin CIIU: confirmado
 r=run(board('020304','010101'),fila('OTRO CAMBIO','',INI0));
 assert(/^✔/.test(r.result),'k: '+todo(r));console.log('ok k · '+r.result);
+// m) 020304 sin CIIU, sin cambio en SICUN y la observación declara un cambio: texto de «revisar que se haya guardado», no «ya cumple» ni NO APLICA
+r=run(board('020304'),fila('OTRO CAMBIO','SE MODIFICO CODIGO DE USO A 010201 - COCHERA',INI0));
+assert.strictEqual(r.result,SIN);assert.strictEqual(r.det,NUEVO,todo(r));assert(!/ya cumple|falso error|NO APLICA/.test(todo(r)),todo(r));console.log('ok m · 020304 + observación declara cambio → '+r.det);
 // l) el verbo cuenta solo con «se» delante o como primera palabra
 [['CRC CORRECTO; UNIDADES CREADAS SIN SUSTENTO POR TANTO NO SE MODIFICAN AREAS',false],
  ['CRC CORRECTO; OTROS CAMBIOS INVOLUCRAN UNA ACUMULACIÓN, POR ENDE NO SE PROCEDE A OTRAS MODFICACIONES',false],
