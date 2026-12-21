@@ -71,10 +71,10 @@ assert.strictEqual(r[2].result,SIN,'3 sin mención del bien común: '+r[2].resul
 // …y el bien común de otro lote no cuenta
 r=run(board(antes(),cambiando({4:unidad(BCL2,{area:'300.00'})})),[fila(NOMBRE_VAL,U1,'OTRO CAMBIO','se actualiza el área del bien común')]);
 assert.strictEqual(r[0].result,SIN,'3 otro lote: '+r[0].result);
-// …y un cambio del bien común de un grupo que la observación no declara (uso) tampoco
+// …y, con mención del bien común, cualquier cambio real del bien común del lote cuenta aunque su grupo no esté declarado (uso)
 r=run(board(antes(),cambiando({2:unidad(BCU,{uso:'020105'})})),[fila(NOMBRE_VAL,U1,'OTRO CAMBIO','se actualiza el área del bien común')]);
-assert.strictEqual(r[0].result,SIN,'3 grupo no declarado: '+r[0].result);
-console.log('ok 3 · área del bien común: con mención ✔, sin mención / otro lote / otro grupo ⚠');
+assert.strictEqual(r[0].result,OTRA,'3 grupo no declarado, con mención de BC: '+r[0].result);
+console.log('ok 3 · área del bien común: con mención ✔, sin mención / otro lote ⚠');
 
 // 4) Recálculo automático de % de Bien Común (vacío → 0): no cuenta aunque se mencione
 r=run(board(antes(),cambiando({2:unidad(BCU,{pct:'0'}),0:unidad(U1,{pct:'0'})})),[fila(NOMBRE_VAL,U1,'OTRO CAMBIO','se corrige el % de bien común')]);
@@ -183,4 +183,28 @@ r=vc(board(antes(),cambiando({2:unidad(BCU,{pisos:pArea})})),'se corrige la cons
 // con "línea constructiva" también cuentan las líneas de unidades que no son bien común
 r=vc(board(antes(),cambiando({1:unidad(U2,{pisos:p3})})),FB+' y una linea constructiva');assert.strictEqual(r.result,OTRA,'11 línea constructiva: '+r.result);
 console.log('ok 11 · áreas ocupadas y construcción común');
+
+// 12) Bien común del mismo lote mencionado en la observación: OTRO CAMBIO (cualquier cambio real) y APLICA (campos del mapa)
+var usoBC=board(antes(),cambiando({2:unidad(BCU,{uso:'020105'})}));
+r=run(usoBC,[fila(NOMBRE_VAL,U1,'OTRO CAMBIO','se corrigió el uso en el bien común'),fila(NOMBRE_VAL,U1,'OTRO CAMBIO','se corrigió el uso')]);
+assert.strictEqual(r[0].result,OTRA,'12a uso en BC con mención: '+r[0].result);assert.strictEqual(T.bucket(r[0].result),0);
+assert.strictEqual(r[1].result,SIN,'12b sin mención del bien común: '+r[1].result);
+// c) APLICA: VAL_USO_CIIU observa el uso; "BC" en la observación → VERIFICADO
+r=run(usoBC,[fila('VAL_USO_CIIU',U1,'APLICA','corregido en BC'),fila('VAL_USO_CIIU',U1,'APLICA','corregido')]);
+assert.strictEqual(r[0].result,'✔ VERIFICADO','12c APLICA con mención: '+r[0].result+' ‖ '+r[0].note);
+assert.strictEqual(r[1].result,SIN,'12c APLICA sin mención: '+r[1].result);
+// d) APLICA con mención pero el campo cambiado (titular) no lo observa el validador de uso
+r=run(board(antes(),cambiando({2:unidad(BCU,{cond:'POSEEDOR'})})),[fila('VAL_USO_CIIU',U1,'APLICA','corregido en BC')]);
+assert.strictEqual(r[0].result,SIN,'12d campo no observado: '+r[0].result);
+// e) bien común de OTRO lote con mención → no cuenta
+r=run(board(antes(),cambiando({4:unidad(BCL2,{uso:'020105'})})),[fila(NOMBRE_VAL,U1,'OTRO CAMBIO','se corrigió el uso en el bien común'),fila('VAL_USO_CIIU',U1,'APLICA','corregido en BC')]);
+assert.strictEqual(r[0].result,SIN,'12e OTRO CAMBIO otro lote: '+r[0].result);assert.strictEqual(r[1].result,SIN,'12e APLICA otro lote: '+r[1].result);
+// f) % de Bien Común de vacío a 0 sigue siendo ruido aunque se mencione el bien común
+var rz=board(antes(),cambiando({2:unidad(BCU,{pct:'0'})}));
+r=run(rz,[fila(NOMBRE_VAL,U1,'OTRO CAMBIO','se corrigió el bien común'),fila('VAL_USO_CIIU',U1,'APLICA','corregido en BC')]);
+assert.strictEqual(r[0].result,SIN,'12f OTRO CAMBIO ruido: '+r[0].result);assert.notStrictEqual(r[1].result,'✔ VERIFICADO','12f APLICA ruido: '+r[1].result);
+// NO APLICA sin cambios: el bien común no cuenta ni con mención
+r=run(usoBC,[fila('VAL_USO_CIIU',U1,'NO APLICA','en BC')]);
+assert(!r.length||r[0].result==='✔ NO APLICA CONFIRMADO','12 NO APLICA: '+(r[0]&&r[0].result));   /* confirmado sin cambios: la fila se omite */
+console.log('ok 12 · bien común mencionado: OTRO CAMBIO ✔, APLICA ✔ solo en campos del mapa, otro lote / ruido ⚠');
 console.log('todo ok');
