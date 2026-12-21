@@ -73,7 +73,7 @@ r=run(board(base,[unidad(U1,{area:'95.00'}),unidad(U2),unidad(OTRO)]),[fila('VAL
 assert.strictEqual(r[0].result.indexOf('⚠ SIN CAMBIO EN SICUN'),0,r[0].result);
 assert(/Solo cambió el área \(ajuste de editores\); revisar la observación/.test(r[0].note),r[0].note);assert(!/debería ser NO APLICA/.test(r[0].note),r[0].note);
 // Sin ningún cambio sigue la sugerencia de siempre.
-r=run(board(base,base),[fila('VAL_CRC',U1,'OTRO CAMBIO','se corrige el piso')]);
+r=run(board(base,base),[fila('VAL_CRC',U1,'OTRO CAMBIO','revisar el piso')]);
 assert(/debería ser NO APLICA/.test(r[0].note)&&!/Solo cambió el área/.test(r[0].note),r[0].note);
 
 /* ===== Mención en la observación: área y vía son grupos separados ===== */

@@ -10,9 +10,9 @@ var MSG_CIIU='Inconsistencia, código de actividad económica (CIIU) no debe est
 
 // USO_CIIU
 var r=run([ctx('UA',HUA,[[K,'020304','CASA HABITACION','PREDIO INDEPENDIENTE']]),ctx('CON',HCON,[[K,'1','    ','TERMINADO']])],fila('VAL_USO_CIIU',K,'OTRO CAMBIO',MSG_CIIU,'1'));
-assert.strictEqual(r.result,'✔ CUMPLE EN SICUN',r.result);console.log('ok ciiu pasó a 020304 → ✔');
+assert(/^◐ Cambió pero sigue mal: .*\(R3A\)/.test(r.result),r.result);console.log('ok ciiu pasó a 020304 sin CIIU → ◐ sigue mal (SICUN exige CIIU)');   /* antes: ✔ CUMPLE; 020304 sin CIIU ya no cumple */
 r=run([ctx('UA',HUA,[[K,'020304','CASA HABITACION','PREDIO INDEPENDIENTE']]),ctx('CON',HCON,[[K,'1','    ','TERMINADO']])],fila('VAL_USO_CIIU',K,'OTRO CAMBIO',MSG_CIIU,'1',{codigodeuso:'020304',codigodeactividadeconomicaciiu:''}));
-assert.strictEqual(r.result,'⚠ SIN CAMBIO EN SICUN',r.result);assert(/posible falso error/.test(r.note)&&/NO APLICA/.test(r.note),r.note);console.log('ok ciiu 020304 sin cambio desde la validación → ⚠ falso error / NO APLICA');
+assert.strictEqual(r.result,'⚠ SIN CAMBIO EN SICUN',r.result);assert(/R3A/.test(r.note)&&!/falso error|NO APLICA/.test(r.note),r.note);console.log('ok ciiu 020304 sin cambio desde la validación → ⚠ sigue mal (R3A), sin falso error / NO APLICA');
 r=run([ctx('UA',HUA,[[K,'020105','CASA HABITACION','PREDIO INDEPENDIENTE']]),ctx('CON',HCON,[[K,'1','    ','TERMINADO']])],fila('VAL_USO_CIIU',K,'APLICA',MSG_CIIU,'1'));
 assert(r.result.startsWith('◐ Cambió pero sigue mal: ')&&/\(R3A\)/.test(r.result),r.result);assert(/R3A/.test(r.note));console.log('ok ciiu 020105 sin CIIU → ◐ R3A');
 r=run([ctx('UA',HUA,[[K,'020105','CASA HABITACION','PREDIO INDEPENDIENTE']]),ctx('CON',HCON,[[K,'1','4719','TERMINADO']])],fila('VAL_USO_CIIU',K,'APLICA',MSG_CIIU,'1'));
@@ -81,7 +81,7 @@ console.log('ok sigue mal · titular (✔ / R2P / OTRO CAMBIO / PARQUE / 99-99-9
 var MSG_C='Inconsistencia, código de actividad económica (CIIU) no debe estar vacío (FI.32.03)';
 ok(run([ctx2('UA',HUA,[[K,'020105','CASA HABITACION','PREDIO INDEPENDIENTE']],[[K,'020105','CASA HABITACION','PREDIO INDEPENDIENTE']]),ctx2('CON',HCON,[[K,'1','','TERMINADO']],[[K,'1','4719','TERMINADO']])],fila('VAL_USO_CIIU',K,'APLICA',MSG_C,'1')),'✔ VERIFICADO','ciiu a');
 sm(run([ctx2('UA',HUA,[[K,'010101','CASA HABITACION','PREDIO INDEPENDIENTE']],[[K,'020105','CASA HABITACION','PREDIO INDEPENDIENTE']]),ctx2('CON',HCON,[[K,'1','','TERMINADO']],[[K,'1','','TERMINADO']])],fila('VAL_USO_CIIU',K,'APLICA',MSG_C,'1')),'R3A','ciiu b');
-ok(run([ctx2('UA',HUA,[[K,'020105','CASA HABITACION','PREDIO INDEPENDIENTE']],[[K,'020304','CASA HABITACION','PREDIO INDEPENDIENTE']]),ctx2('CON',HCON,[[K,'1','','TERMINADO']],[[K,'1','','TERMINADO']])],fila('VAL_USO_CIIU',K,'APLICA',MSG_C,'1')),'✔ VERIFICADO','ciiu c 020304');
+sm(run([ctx2('UA',HUA,[[K,'020105','CASA HABITACION','PREDIO INDEPENDIENTE']],[[K,'020304','CASA HABITACION','PREDIO INDEPENDIENTE']]),ctx2('CON',HCON,[[K,'1','','TERMINADO']],[[K,'1','','TERMINADO']])],fila('VAL_USO_CIIU',K,'APLICA',MSG_C,'1')),'R3A','ciiu c 020304 sin CIIU: SICUN lo marca vacío');
 ok(run([ctx2('UA',HUA,[[K,'010101','CASA HABITACION','PREDIO INDEPENDIENTE']],[[K,'020105','CASA HABITACION','PREDIO INDEPENDIENTE']]),ctx2('CON',HCON,[[K,'1','','TERMINADO']],[[K,'1','','02 - EN CONSTRUCCIÓN']])],fila('VAL_USO_CIIU',K,'APLICA',MSG_C,'1')),'✔ VERIFICADO','ciiu c obra no terminada');
 console.log('ok sigue mal · uso/CIIU (✔ / R3A / 020304 / obra no terminada)');
 // COND_PREDIO_EN
