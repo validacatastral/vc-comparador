@@ -3954,7 +3954,7 @@ function c2read(wb,name){
         else partial=construido;
       }
       var p=piso<0?'':c2clean(display(r,piso));if(/^\d+\.0+$/.test(p))p=String(parseInt(p,10));
-      file.rows.push({tecnico:c2technician(encargado<0?'':display(r,encargado),sn,fullTechs),polygon:file.polygon,sheet:sn,validator:validator,rawCode:code,partial:partial,idLote:idLote,numeric:numeric,piso:p,state:st,observation:observation,revision:revision<0?'':c2clean(display(r,revision)),message:msg<0?'':c2clean(display(r,msg)),referencia:referencia<0?'':c2clean(display(r,referencia)),noState:state<0,inicial:(function(){var o={},fin=Math.min.apply(null,[rawHead.length].concat([msg,state,obs].filter(function(i){return i>=0;})));for(var c=1;c<fin;c++)if(c!==revision&&rawHead[c])o[rawHead[c]]=c2clean(display(r,c));return o;})()});
+      file.rows.push({tecnico:c2technician(encargado<0?'':display(r,encargado),sn,fullTechs),polygon:file.polygon,sheet:sn,validator:validator,rawCode:code,partial:partial,idLote:idLote,numeric:numeric,piso:p,state:st,observation:observation,revision:revision<0?'':c2clean(display(r,revision)),message:msg<0?'':c2clean(display(r,msg)),referencia:referencia<0?'':c2clean(display(r,referencia)),noState:state<0,fila:r+1,inicial:(function(){var o={},fin=Math.min.apply(null,[rawHead.length].concat([msg,state,obs].filter(function(i){return i>=0;})));for(var c=1;c<fin;c++)if(c!==revision&&rawHead[c])o[rawHead[c]]=c2clean(display(r,c));return o;})()});
     }
     file.sheets.push(sheet);
   });
@@ -4350,6 +4350,28 @@ function c2rows(){
       var xp=c2floor(x.row.piso||''),ep=floors(e)||[];if(xp&&ep.length&&ep.indexOf(xp)<0)return false;
       return (!!x.map&&Object.prototype.hasOwnProperty.call(x.map.observados||{},e.report))||(x.row.state==='OTRO CAMBIO'&&e.report==='CON'&&c2mencionaLineas(x.row.observation));
     });}
+    /* NO APLICA en validadores por línea de construcción (mismo CRC y piso, varias filas): un cambio de CON se atribuye a la línea (fila) cuyo
+       Fecha Construcción / Área Verificada coincide con el renglón ANTES; si no se identifica, a otra fila APLICA / OTRO CAMBIO del mismo validador, CRC y piso. */
+    function lineaFecha(v){var m=txt(v).match(/(\d{4})-(\d{1,2})(?:-(\d{1,2}))?|(?:(\d{1,2})\/)?(\d{1,2})\/(\d{4})/);return !m?null:m[1]?{y:+m[1],m:+m[2],d:m[3]?+m[3]:0}:{y:+m[6],m:+m[5],d:m[4]?+m[4]:0};}
+    function lineaArea(v){var t=txt(v).trim().replace(',','.'),n=parseFloat(t);return t&&isFinite(n)?n:null;}
+    function lineaVal(r,re){var o=r.inicial||{},k=Object.keys(o).find(function(h){return re.test(stripAccents(h).toLowerCase().replace(/\s+/g,' ').trim());});return k?o[k]:'';}
+    function otraLinea(e){
+      if(row.state!=='NO APLICA'||e.type!=='cell'||e.report!=='CON'||code.length!==24||e.key!==code||!txt(row.piso).trim())return null;
+      var ef=floors(e);if(ef&&ef.length&&ef.indexOf(c2floor(row.piso))<0)return null;
+      var mk=function(v){return c2mapKey(v)||v;}, mismo=(claims.get(code)||[]).map(function(x){return x.row;}).filter(function(x){return x.state&&mk(x.validator)===mk(row.validator)&&c2floor(x.piso||'')===c2floor(row.piso);});
+      var otras=mismo.filter(function(x){return x!==row&&(x.state==='APLICA'||x.state==='OTRO CAMBIO');});
+      if(!otras.length)return null;
+      var con=BOARD_().find(function(c){return c.preset.id==='CON'&&c.A;}), ra=e.rowA||e.rowB, hF=con&&con.A.headers.find(function(h){return /^fecha construcci/.test(c2header(h));}), hA=con&&con.A.headers.find(function(h){return /^area verificada$/.test(c2header(h));});
+      var ev={f:ra&&hF?lineaFecha(ra[hF]):null,a:ra&&hA?lineaArea(ra[hA]):null}, cand=mismo.concat(mismo.indexOf(row)<0?[row]:[]);
+      var coin=cand.filter(function(x){var f=lineaFecha(lineaVal(x,/^fecha construcci/)),a=lineaArea(lineaVal(x,/^area verificada$/)),n=0;
+        if(ev.f&&f){if(ev.f.y!==f.y||ev.f.m!==f.m||(ev.f.d&&f.d&&ev.f.d!==f.d))return false;n++;}
+        if(ev.a!=null&&a!=null){if(Math.abs(ev.a-a)>0.01)return false;n++;}
+        return n>0;});
+      var duena=coin.length===1?coin[0]:null;
+      if(duena===row)return null;
+      if(duena&&duena.state==='NO APLICA')return null;
+      return duena||otras[0];
+    }
     var fuera=new Set();   /* OTRO CAMBIO: cambios de la misma unidad en un reporte que el mapa no usa (✔ CAMBIÓ (campo no anotado)) */
     function allowed(e,attribution){
       if(common(e.key)&&e.key!==code&&!bcPermitido(e))return false;
@@ -4382,6 +4404,8 @@ function c2rows(){
         var ya=ym(e.before),yd=ym(e.after);if(ya&&yd&&ya!==yd&&ya.slice(0,4)===yd.slice(0,4)){if(attribution)addNote('ADVERTENCIA: solo cambió el mes de '+e.field+' ('+e.before+' → '+e.after+'); no cuenta como cambio, resolver');return false;}}
       var owner=claimant(e);
       if((row.state==='NO APLICA'||row.state==='OTRO CAMBIO')&&owner){if(attribution)addNote('cambio de '+e.field+' atribuido a '+owner.row.validator);return false;}
+      var linea=otraLinea(e);
+      if(linea){if(attribution)addNote('cambio atribuido a la otra línea del piso (fila '+(linea.fila||(file.rows.indexOf(linea)+1))+')');return false;}
       if(row.state==='OTRO CAMBIO'&&e.report!=='CRC'&&!declarado&&!bcDecl(e)&&(!map||c2reports(map).indexOf(e.report)<0)){
         if(!parKeys.has(e.key)||c2esLinea(e))return false;   /* otra unidad del lote sin mención no cuenta; líneas de construcción solo si la observación las menciona (declaradoLineaPct) */
         if(attribution)fuera.add(e);
