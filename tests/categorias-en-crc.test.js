@@ -53,7 +53,7 @@ assert.strictEqual(T.detalle(r[0]),'⚠ Sin cambio en SICUN · La observación d
 assert.strictEqual(T.pub(r[0]),T.detalle(r[0]));
 assert(!/NO APLICA|falso error/i.test(todo(r[0])),todo(r[0]));
 // Control: sin mención de categoría la sugerencia de siempre sigue.
-r=run(board(base,base),[fila('VAL_CRC',U1,'OTRO CAMBIO','se corrige el piso')]);
+r=run(board(base,base),[fila('VAL_CRC',U1,'OTRO CAMBIO','revisar el piso')]);
 assert(/debería ser NO APLICA/.test(r[0].note),r[0].note);
 
 // 5) "TIENDA DE VENTA" (y "compra venta") con cambio de ventana: no cuenta.
