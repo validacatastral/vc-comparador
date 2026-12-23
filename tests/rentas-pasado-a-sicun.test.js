@@ -4,7 +4,7 @@ const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),asse
 const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
 function cut(a,b){const i=html.indexOf(a),j=html.indexOf(b,i);assert(i>=0&&j>i,'no se halló: '+a);return html.slice(i,j);}
 const T=vm.runInNewContext('var opts={normalize:true,tolerance:true};'+cut('function stripAccents','\n')+cut('function txt(v){','function normKey')+'\n'+cut('function c2norm','\n')+'\n'+cut('function c2campo','\n')+'\n'+cut('function c2up','\n')+'\n'+cut('function c2titularReglas','\n}\n')+'\n}\n'+cut('/* ===== RENTAS (inicio)','/* ===== RENTAS (fin')+
- '({rnCod,rnLista,rnCorrecto,rnUnidades,rnMovio,rnRepartir,rnNombre,rnMapa,rnCruzar})');
+ '({rnCod,rnLista,rnCorrecto,rnUnidades,rnUnidadesApi,rnMovio,rnRepartir,rnFechas,rnPlan,rnNombre,rnMapa,rnCruzar})');
 const j=x=>JSON.parse(JSON.stringify(x));
 assert.equal(T.rnCod('0000000000000000000040134'),'40134');assert.equal(T.rnCod('SM0000417945'),'SM417945');
 assert.deepEqual(j(T.rnLista(', 000000211743, 000000000099')),['211743','99']);
@@ -53,4 +53,14 @@ assert.equal(rep['15011004'].diaBase,'261201');assert.equal(rep['15011004'].diaN
 const r=T.rnCruzar(units,rep);casos.forEach((c,i)=>assert.equal(r[i].estado,c[7],'caso '+c[0]+': '+JSON.stringify(r[i])));
 // Sin reporte nuevo no se acusa nada
 assert.equal(T.rnCruzar(units,T.rnRepartir([{tipo:'UA',sector:'15011004',dia:'261201',mapa:lado(5)}]))[1].estado,'sinreporte');
+// Lo que publica el script de Rentas da el mismo resultado que el Excel
+const api=T.rnUnidadesApi(units.map(u=>{const k=T.rnCorrecto(u.corr,u.mP,u.mC);return [u.crc,u.tec,u.mP,u.mC,k.predio,k.contribs,T.rnMovio(u.obs)];}));
+assert.deepEqual(j(T.rnCruzar(api,rep)).map(x=>[x.crc,x.estado,x.pend]),j(r).map(x=>[x.crc,x.estado,x.pend]));
+assert.deepEqual(j(T.rnUnidadesApi(undefined)),[]);
+// Fechas: en Drive cada sector tiene muchas descargas. Base = 01/12; nuevo = la última desde el 18/12 (una del 04/12 no vale como nueva)
+assert.deepEqual(j(T.rnFechas(['261120','261201','261204','261223','261224'])),{base:'261201',nuevo:'261224'});
+assert.deepEqual(j(T.rnFechas(['261120','261201','261204'])),{base:'261201',nuevo:''});
+assert.deepEqual(j(T.rnFechas(['261110','261120','261223'])),{base:'261120',nuevo:'261223'});
+const plan=j(T.rnPlan(['rep_UA_15011004_261120','rep_UA_15011004_261201','rep_TIT_15011004_261201','rep_CONS_15011004_261201','rep_UA_15011004_261223','rep_UA_15011005_261201'].map(n=>({name:n+'.xlsx'}))));
+assert.deepEqual(plan.map(p=>[p.sector,p.base,p.nuevo,p.files.map(f=>f.name),p.falta]),[['15011004','261201','261223',['rep_UA_15011004_261201.xlsx','rep_TIT_15011004_261201.xlsx','rep_UA_15011004_261223.xlsx'],['TIT 261223']],['15011005','261201','',['rep_UA_15011005_261201.xlsx'],['TIT 261201']]]);
 console.log('ok rentas-pasado-a-sicun');
