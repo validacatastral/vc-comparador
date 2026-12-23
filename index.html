@@ -496,7 +496,7 @@ input, select, textarea, button {max-width:100%;}
     <p class="sub" style="font-size:13px;margin:6px 0 14px">Compara, solo en las unidades del Excel de revisión, los códigos que marcó el técnico con cómo quedaron en SICUN.</p>
     <div class="panel" style="padding:14px 18px;margin-bottom:12px">
       <p style="margin:0 0 10px"><b>1. Reportes</b> <button type="button" class="rbtn" id="rnDrv">☁ Traer de Drive</button> <label>Distrito <select id="rnDist"><option value="COMAS">Comas</option><option value="INDEPENDENCIA">Independencia</option></select></label></p>
-      <div id="rnPlan" hidden><p class="sub" style="font-size:12px;margin:0 0 8px">Marca los sectores que quieras cruzar. <button type="button" id="rnAll">Todos</button> <button type="button" id="rnNone">Ninguno</button></p><div id="rnSecs" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:6px 18px;font-family:var(--font-mono);font-size:12px;margin-bottom:10px"></div><button type="button" class="rbtn" id="rnGo">Cargar marcados</button></div>
+      <div id="rnPlan" hidden><p class="sub" style="font-size:12px;margin:0 0 8px">Marca los sectores que quieras cruzar. La hora es cuándo se bajó de SICUN. Si acabas de bajar uno, pulsa otra vez «Traer de Drive». <button type="button" id="rnAll">Todos</button> <button type="button" id="rnNone">Ninguno</button></p><div id="rnSecs" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:6px 18px;font-family:var(--font-mono);font-size:12px;margin-bottom:10px"></div><button type="button" class="rbtn" id="rnGo">Cargar marcados</button></div>
       <p style="margin:10px 0 0"><b>2. Excel de revisión</b> <span id="rnXlsTxt" role="status" style="font-size:13px">Se lee solo al traer de Drive.</span> <span id="rnXlsMan" hidden style="font-size:13px"><a id="rnXlsLink" target="_blank" rel="noopener" style="color:var(--accent)">Descárgalo aquí</a> y suéltalo abajo.</span></p>
       <p id="rnDrvMsg" class="sub" role="status" style="font-size:12px;margin:8px 0 0"></p>
     </div>
@@ -506,8 +506,8 @@ input, select, textarea, button {max-width:100%;}
     <div class="panel stats" id="rnStats"></div>
     <div class="actions"><label>Técnico <select id="rnTec"></select></label><label>Sector <select id="rnSec"></select></label><label>Resultado <select id="rnEst"></select></label><label>Buscar <input id="rnQ" name="rn-buscar" type="search" placeholder="CRC o Sec-Mz-Lt" autocomplete="off"></label><button type="button" class="rbtn" id="rnXls" disabled>Descargar Excel</button><button type="button" class="rbtn" id="rnClear">Quitar archivos</button><span id="rnInfo" class="sub" role="status"></span></div>
     <details class="panel" id="rnPub" style="padding:10px 18px;margin-top:12px;font-size:13px;line-height:1.6"><summary style="cursor:pointer"><b>Publicar en Pendientes</b></summary>
-      <p style="margin:8px 0">Los técnicos lo ven en Pendientes › Rentas, sección «Pendientes en SICUN». Va todo lo cargado, sin importar los filtros. No lleva nombres ni DNI.</p>
-      <form id="rnPubForm" style="margin:0"><input type="text" name="username" autocomplete="username" value="Rentas" readonly hidden><label>Clave de Rentas <input id="rnClave" name="rn-clave" type="password" autocomplete="new-password"></label> <label><input id="rnRec" type="checkbox"> Recordar en este equipo</label> <button type="button" class="rbtn" id="rnEnviar" disabled>Publicar</button> <span id="rnPubMsg" role="status"></span></form></details>
+      <p style="margin:8px 0">Los técnicos lo ven en Pendientes › Rentas, sección «Pendientes en SICUN». Se envía solo el técnico elegido arriba en «Técnico»; los demás quedan como estaban. Con «Todos» se envían todos los de los sectores cargados. No lleva nombres ni DNI.</p>
+      <form id="rnPubForm" style="margin:0"><input type="text" name="username" autocomplete="username" value="Rentas" readonly hidden><label>Clave de Rentas <input id="rnClave" name="rn-clave" type="password" autocomplete="new-password"></label> <label><input id="rnRec" type="checkbox"> Recordar en este equipo</label> <button type="button" class="rbtn" id="rnEnviar" disabled>Publicar a todos</button> <label id="rnSoloLbl" hidden><input id="rnSolo" type="checkbox"> Quitar a los demás de estos sectores</label> <span id="rnPubMsg" role="status"></span></form></details>
     <details class="panel" style="padding:10px 18px;margin-top:12px;font-size:13px;line-height:1.6"><summary style="cursor:pointer"><b>¿Cómo leer esta tabla?</b></summary>
       <p style="margin:8px 0 0"><b>SICUN antes:</b> el código que tenía la unidad en el reporte de SICUN del 01/12/2026, antes de la revisión.</p>
       <p style="margin:4px 0 0"><b>Debe quedar:</b> lo que el técnico marcó en el Excel de revisión. Debajo dice qué marcó y, si toca, a quién da Rentas ese predio.</p>
@@ -5136,15 +5136,16 @@ function rnVisto(o,u,S,fn,busca){
 }
 /* El reporte que había cuando se revisó: el último desde que empezó la revisión y no posterior a ese día. */
 function rnDiaVisto(dias,visto){return dias.filter(function(d){return d>=RN_INICIO&&d<=visto;}).sort().pop()||'';}
-/* Archivos de Drive ({name,…}) → por sector: fechas y los UA / TIT de esas dos fechas (si el mismo reporte se bajó dos veces ese día, el último). */
+/* Archivos de Drive ({name,…}) → por sector: fechas y los UA / TIT de esas dos fechas (si el mismo reporte se bajó dos veces ese día, el más reciente). hora: cuándo se bajó el nuevo (el más antiguo de UA y TIT). */
 function rnPlan(files,units){
-  var por={};files.forEach(function(x){var n=rnNombre(x.name);if(!n)return;var S=por[n.sector]||(por[n.sector]={});(S[n.dia]||(S[n.dia]={}))[n.tipo]=x;});
+  var por={};files.forEach(function(x){var n=rnNombre(x.name);if(!n)return;var S=por[n.sector]||(por[n.sector]={});var D=S[n.dia]||(S[n.dia]={}),y=D[n.tipo];if(!y||String(x.modificado||'')>=String(y.modificado||''))D[n.tipo]=x;});
   return Object.keys(por).sort().map(function(s){var f=rnFechas(Object.keys(por[s]).filter(function(d){return por[s][d].UA;})),l=[],falta=[];
     /* Reportes intermedios (solo UA) para saber si algo cambió después de una revisión a mano */
     var ref=new Set();(units||[]).forEach(function(u){if(/^\d{6}$/.test(u.visto||'')&&u.crc.slice(0,8)===s&&f.nuevo>u.visto)ref.add(rnDiaVisto(Object.keys(por[s]).filter(function(d){return por[s][d].UA;}),u.visto));});
     ref.forEach(function(d){if(d&&d!==f.nuevo&&d!==f.base)l.push(por[s][d].UA);});
     [f.base,f.nuevo].forEach(function(d){if(!d)return;['UA','TIT'].forEach(function(t){if(por[s][d][t])l.push(por[s][d][t]);else falta.push(t+' '+d);});});
-    return {sector:s,base:f.base,nuevo:f.nuevo,files:l,falta:falta};});
+    var h=['UA','TIT'].map(function(t){return f.nuevo&&por[s][f.nuevo][t]&&por[s][f.nuevo][t].modificado||'';}).filter(Boolean).sort();
+    return {sector:s,base:f.base,nuevo:f.nuevo,files:l,falta:falta,hora:h[0]||''};});
 }
 /* rep_TIPO_UBIGEO+SECTOR_AAMMDD → tipo, sector y fecha (de aquí salen la base y cómo quedó; ver rnFechas). */
 function rnNombre(name){var m=/rep_(UA|TIT)_(\d{8})_(\d{6})/i.exec(txt(name));return m?{tipo:m[1].toUpperCase(),sector:m[2],dia:m[3]}:null;}
@@ -5160,6 +5161,10 @@ function rnRepartir(archivos){
   return rep;
 }
 function rnMapa(rows){var m=new Map();rows.forEach(function(r){var k=txt(r['Código de Referencia Catastral']).replace(/\D/g,'');if(k.length!==24)return;var l=m.get(k);if(l)l.push(r);else{l=[r];m.set(k,l);if(!m.has('~'+k.slice(0,23)))m.set('~'+k.slice(0,23),l);}});return m;}
+/* Publicar un solo técnico: el servidor reemplaza el sector entero, así que se reenvía lo que ya estaba publicado de los demás. */
+function rnSoloTecnico(filas,previas,tec,tecDe,sectores){
+  return filas.filter(function(f){return tecDe(f.crc)===tec;}).concat((previas||[]).filter(function(f){var t=tecDe(f.crc);return t&&t!==tec&&sectores.indexOf(f.crc.slice(0,8))>=0;}).map(function(f){return {crc:f.crc,estado:f.estado,predio:f.predio,contrib:f.contrib,detalle:f.detalle};}));
+}
 /* ===== RENTAS (fin de la lógica) ===== */
 /* ===== RENTAS (pantalla) ===== */
 (function(){
@@ -5210,7 +5215,7 @@ function rnMapa(rows){var m=new Map();rows.forEach(function(r){var k=txt(r['Cód
     var l=filtradas(true),max=500;$('rnInfo').textContent=l.length+' unidades'+(l.length>max?' (se muestran '+max+'; el Excel las trae todas)':'');
     $('rnBody').innerHTML=l.slice(0,max).map(function(r){function sub(t){return t?'<small class="rns">'+esc(t)+'</small>':'';}function cel(x){return '<td class="rng">'+esc(lista(x.base))+'</td><td>'+(x.debe?esc(lista(x.debe)):'—')+sub(x.porque)+'</td><td><b style="color:'+(x.e==='pasado'?'var(--green)':['falta','distinto','otro','noesta'].indexOf(x.e)>=0?'var(--red)':'inherit')+'">'+esc(lista(x.nuevo))+'</b>'+sub(rnComo(x))+'</td>';}
       return '<tr><td>'+esc(r.tec)+'</td><td>'+esc(r.smz)+'</td><td>'+crcHtml(r.crc)+'</td><td><b style="color:'+COLOR[r.estado]+'">'+esc(NOMBRES[r.estado])+'</b></td><td style="white-space:normal;min-width:240px">'+esc(detalle(r))+'</td>'+cel(r.predio)+cel(r.contrib)+'</tr>';}).join('')||'<tr><td colspan="11">'+(RN.res.length?'Nada con esos filtros.':'Carga los archivos para ver el resultado.')+'</td></tr>';
-    $('rnXls').disabled=!l.length;$('rnEnviar').disabled=!RN.res.some(function(r){return r.estado!=='sinreporte';});
+    $('rnXls').disabled=!l.length;var pt=$('rnTec').value;$('rnEnviar').textContent=pt?'Publicar solo '+pt:'Publicar a todos';$('rnSoloLbl').hidden=!pt;$('rnEnviar').disabled=!RN.res.some(function(r){return r.estado!=='sinreporte';});
     [['antes','diaBase'],['ahora','diaNuevo']].forEach(function(x){var rep=rnRepartir(RN.arch),d=Array.from(new Set(Object.keys(rep).map(function(k){return rep[k][x[1]];}).filter(Boolean)));document.querySelectorAll('[data-rn="'+x[0]+'"]').forEach(function(e){e.textContent=d.length===1?'reporte del '+dia(d[0]):d.length?'reporte de cada sector (fechas arriba)':x[0]==='antes'?'reporte del '+dia(RN_BASE):'último reporte';});});
   }
   function exportar(){
@@ -5236,7 +5241,13 @@ function rnMapa(rows){var m=new Map();rows.forEach(function(r){var k=txt(r['Cód
     var m=$('rnPubMsg'),k=$('rnClave').value.trim(),l=paquetes(),out=[];if(!k){m.textContent='Falta la clave: está en CONTROL RENTAS › Informe Rentas › Clave para publicar desde el Comparador.';return;}
     if(!l.length){m.textContent='No hay sectores comparados para publicar.';return;}
     this.disabled=true;m.textContent='Publicando…';
-    for(var i=0;i<l.length;i++){try{var d=await pubPost(RN_API.split('?')[0],Object.assign({k:k},l[i]));out.push('✓ '+l[i].distrito+': '+d.filas+' unidades de '+d.sectores+' sectores');}catch(e){out.push('✗ '+l[i].distrito+': '+(/^\s*</.test(e.message)?'el script de Rentas todavía no acepta publicar: falta crear la nueva versión de la implementación':e.message));}}
+    var tec=$('rnTec').value,solo=$('rnSolo').checked,mapa=new Map((RN.units||[]).map(function(u){return [u.crc,u.tec];})),nuevas=0;
+    for(var i=0;i<l.length;i++){try{
+      nuevas=l[i].filas.length;
+      if(tec){var ids=l[i].sectores.map(function(x){return x.sector;}),prev=[];nuevas=l[i].filas.filter(function(f){return mapa.get(f.crc)===tec;}).length;
+        if(!solo){var res=await fetch(RN_API+'&_='+Date.now(),{cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(60000)}),y=await res.json();if(!y.ok)throw new Error('no se pudo leer lo ya publicado; no se envió nada');prev=((y.sicun||{})[l[i].distrito]||{}).filas||[];}
+        l[i].filas=rnSoloTecnico(l[i].filas,prev,tec,function(c){return mapa.get(c)||'';},ids);}
+      var d=await pubPost(RN_API.split('?')[0],Object.assign({k:k},l[i]));out.push('✓ '+l[i].distrito+': '+nuevas+' unidades de '+(tec||'todos')+' en '+d.sectores+' sectores'+(tec?solo?' (se quitó a los demás)':' (los demás quedan igual)':''));}catch(e){out.push('✗ '+l[i].distrito+': '+(/^\s*</.test(e.message)?'el script de Rentas todavía no acepta publicar: falta crear la nueva versión de la implementación':e.message));}}
     m.textContent=out.join(' · ');this.disabled=false;
   });
   $('rnEst').innerHTML='<option value="pend">Lo que falta o hay que revisar</option><option value="">Todos</option>'+Object.keys(NOMBRES).map(function(k){return '<option value="'+k+'">'+NOMBRES[k]+'</option>';}).join('');
@@ -5256,6 +5267,7 @@ function rnMapa(rows){var m=new Map();rows.forEach(function(r){var k=txt(r['Cód
     }catch(e){RN.units=null;RN.excel='';t.textContent='No se pudo leer en línea: '+(e&&e.name==='TimeoutError'?'tardó demasiado':e&&e.message||e)+'.';$('rnXlsMan').hidden=false;}
   }
   function enlace(){$('rnXlsLink').href='https://docs.google.com/spreadsheets/d/'+EXCEL[$('rnDist').value]+'/export?format=xlsx';}
+  function hora(t){var d=new Date(t);return t&&!isNaN(d)?' · bajado '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'):'';}
   function marcas(){return Array.from($('rnSecs').querySelectorAll('input:checked')).map(function(x){return x.value;});}
   async function conDrive(fn){if(RN.busy)return;RN.busy=true;$('rnErr').hidden=true;['rnDrv','rnGo','rnDist'].forEach(function(i){$(i).disabled=true;});
     try{await fn();}catch(e){$('rnDrvMsg').textContent='';$('rnErr').textContent=e.message;$('rnErr').hidden=false;}finally{RN.busy=false;['rnDrv','rnGo','rnDist'].forEach(function(i){$(i).disabled=false;});}}
@@ -5266,7 +5278,7 @@ function rnMapa(rows){var m=new Map();rows.forEach(function(r){var k=txt(r['Cód
     var carpetas=(await drvConReintento(function(){return drvList('reportes',d[0].id);})).filter(function(x){return x.folder&&/^S\d{2}$/i.test(x.name);}),n=0;
     var files=(await drvPool(carpetas,async function(c){var l=await drvConReintento(function(){return drvList('reportes',c.id);});msg.textContent='Revisando sectores: '+(++n)+' de '+carpetas.length;return l.filter(drvExcel);})).flat();
     await traerExcel();archivos=files;plan=rnPlan(files,RN.units);var listos=plan.filter(function(x){return x.base&&x.nuevo;});
-    $('rnSecs').innerHTML=plan.map(function(x){var ok=x.base&&x.nuevo;return '<label><input type="checkbox" value="'+x.sector+'"'+(ok?' checked':' disabled')+'> '+x.sector+' · '+(ok?dia(x.base).slice(0,5)+' → '+dia(x.nuevo).slice(0,5)+(x.falta.length?' ⚠ falta '+esc(x.falta.map(function(f){return f.split(' ')[0]+' del '+dia(f.split(' ')[1]).slice(0,5);}).join(', ')):''):x.base?'todavía sin reporte nuevo':'sin base')+'</label>';}).join('');
+    $('rnSecs').innerHTML=plan.map(function(x){var ok=x.base&&x.nuevo;return '<label><input type="checkbox" value="'+x.sector+'"'+(ok?' checked':' disabled')+'> '+x.sector+' · '+(ok?dia(x.base).slice(0,5)+' → '+dia(x.nuevo).slice(0,5)+hora(x.hora)+(x.falta.length?' ⚠ falta '+esc(x.falta.map(function(f){return f.split(' ')[0]+' del '+dia(f.split(' ')[1]).slice(0,5);}).join(', ')):''):x.base?'todavía sin reporte nuevo':'sin base')+'</label>';}).join('');
     $('rnPlan').hidden=false;msg.textContent=listos.length?listos.length+' sectores ya tienen reporte nuevo.':'Ningún sector tiene todavía un reporte bajado desde el '+dia(RN_INICIO)+'.';
   });});
   $('rnAll').addEventListener('click',function(){$('rnSecs').querySelectorAll('input:not(:disabled)').forEach(function(x){x.checked=true;});});
