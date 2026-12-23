@@ -487,7 +487,13 @@ input, select, textarea, button {max-width:100%;}
   <section id="rnSection">
     <h1>Rentas: ¿ya se pasó a SICUN?</h1>
     <p class="sub" style="font-size:13px;margin:6px 0 14px">Compara, solo en las unidades del Excel de revisión, los códigos que marcó el técnico con cómo quedaron en SICUN.</p>
-    <label class="bulkdrop" id="rnDrop"><span class="bd-txt"><b>Suelta aquí todo junto</b><span>UA y Titulares de la base (1 de diciembre), UA y Titulares nuevos, y el Excel de revisión. Se ordenan solos por sector y fecha.</span></span><input id="rnFiles" type="file" accept=".xlsx" multiple></label>
+    <div class="panel" style="padding:14px 18px;margin-bottom:12px">
+      <p style="margin:0 0 10px"><b>1. Reportes</b> <button type="button" class="rbtn" id="rnDrv">☁ Traer de Drive</button> <label>Distrito <select id="rnDist"><option value="COMAS">Comas</option><option value="INDEPENDENCIA">Independencia</option></select></label></p>
+      <div id="rnPlan" hidden><p class="sub" style="font-size:12px;margin:0 0 8px">Marca los sectores que quieras cruzar. <button type="button" id="rnAll">Todos</button> <button type="button" id="rnNone">Ninguno</button></p><div id="rnSecs" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:6px 18px;font-family:var(--font-mono);font-size:12px;margin-bottom:10px"></div><button type="button" class="rbtn" id="rnGo">Cargar marcados</button></div>
+      <p style="margin:10px 0 0"><b>2. Excel de revisión</b> <span id="rnXlsTxt"><a id="rnXlsLink" target="_blank" rel="noopener">Descargarlo con un clic</a> y soltarlo abajo.</span></p>
+      <p id="rnDrvMsg" class="sub" role="status" style="font-size:12px;margin:8px 0 0"></p>
+    </div>
+    <label class="bulkdrop" id="rnDrop"><span class="bd-txt"><b>Suelta aquí el Excel de revisión</b><span>También puedes soltar reportes UA y Titulares a mano. Se ordenan solos por sector y fecha.</span></span><input id="rnFiles" type="file" accept=".xlsx" multiple></label>
     <div id="rnMsg" class="bulkmsg" role="status"></div>
     <div id="rnErr" class="err" role="alert" style="white-space:pre-line" hidden></div>
     <div class="panel stats" id="rnStats"></div>
@@ -5063,12 +5069,24 @@ function rnCruzar(units,rep){
     return o;
   });
 }
-/* rep_TIPO_UBIGEO+SECTOR_AAMMDD: por sector, la fecha más antigua es la base y la más nueva cómo quedó. */
+/* Archivos de Drive ({name,…}) → por sector: fechas y los UA / TIT de esas dos fechas (si el mismo reporte se bajó dos veces ese día, el último). */
+function rnPlan(files){
+  var por={};files.forEach(function(x){var n=rnNombre(x.name);if(!n)return;var S=por[n.sector]||(por[n.sector]={});(S[n.dia]||(S[n.dia]={}))[n.tipo]=x;});
+  return Object.keys(por).sort().map(function(s){var f=rnFechas(Object.keys(por[s]).filter(function(d){return por[s][d].UA;})),l=[],falta=[];
+    [f.base,f.nuevo].forEach(function(d){if(!d)return;['UA','TIT'].forEach(function(t){if(por[s][d][t])l.push(por[s][d][t]);else falta.push(t+' '+d);});});
+    return {sector:s,base:f.base,nuevo:f.nuevo,files:l,falta:falta};});
+}
+/* rep_TIPO_UBIGEO+SECTOR_AAMMDD → tipo, sector y fecha (de aquí salen la base y cómo quedó; ver rnFechas). */
 function rnNombre(name){var m=/rep_(UA|TIT)_(\d{8})_(\d{6})/i.exec(txt(name));return m?{tipo:m[1].toUpperCase(),sector:m[2],dia:m[3]}:null;}
+/* Base = la descarga del 01/12/2026 (la de los Excel de revisión); si el sector no la tiene, la última anterior al inicio de la revisión.
+   Nuevo = la última descarga desde que empezó la revisión (18/12/2026): una de antes no puede mostrar lo corregido. dias: ['AAMMDD'] */
+var RN_BASE='261201',RN_INICIO='261218';
+function rnFechas(dias){var l=dias.slice().sort(),antes=l.filter(function(d){return d<RN_INICIO;}),desp=l.filter(function(d){return d>=RN_INICIO;});
+  return {base:l.indexOf(RN_BASE)>=0?RN_BASE:antes[antes.length-1]||'',nuevo:desp[desp.length-1]||''};}
 function rnRepartir(archivos){
   var rep={};archivos.forEach(function(a){var S=rep[a.sector]||(rep[a.sector]={dias:{}});(S.dias[a.dia]||(S.dias[a.dia]={}))[a.tipo]=a.mapa;});
-  Object.keys(rep).forEach(function(s){var S=rep[s],ua=Object.keys(S.dias).filter(function(d){return S.dias[d].UA;}).sort();S.base=ua.length?S.dias[ua[0]]:null;S.diaBase=ua[0]||'';
-    if(ua.length>1){S.nuevo=S.dias[ua[ua.length-1]];S.diaNuevo=ua[ua.length-1];}else{S.nuevo=null;S.diaNuevo='';}});
+  Object.keys(rep).forEach(function(s){var S=rep[s],f=rnFechas(Object.keys(S.dias).filter(function(d){return S.dias[d].UA;}));
+    S.diaBase=f.base;S.diaNuevo=f.nuevo;S.base=f.base?S.dias[f.base]:null;S.nuevo=f.nuevo?S.dias[f.nuevo]:null;});
   return rep;
 }
 function rnMapa(rows){var m=new Map();rows.forEach(function(r){var k=txt(r['Código de Referencia Catastral']).replace(/\D/g,'');if(k.length!==24)return;var l=m.get(k);if(l)l.push(r);else{l=[r];m.set(k,l);if(!m.has('~'+k.slice(0,23)))m.set('~'+k.slice(0,23),l);}});return m;}
@@ -5137,6 +5155,32 @@ function rnMapa(rows){var m=new Map();rows.forEach(function(r){var k=txt(r['Cód
   $('rnFiles').addEventListener('change',function(){if(this.files.length)cargar(this.files);this.value='';});
   var z=$('rnDrop');['dragenter','dragover'].forEach(function(e){z.addEventListener(e,function(v){v.preventDefault();z.classList.add('drag');});});['dragleave','drop'].forEach(function(e){z.addEventListener(e,function(v){v.preventDefault();z.classList.remove('drag');});});
   z.addEventListener('drop',function(e){if(e.dataTransfer.files.length)cargar(e.dataTransfer.files);});
+  /* Drive: misma URL, clave de lectura y caché que el Comparador. Carpeta reportes › DISTRITO › Sxx. */
+  var EXCEL={COMAS:'1FFfW42o2MbWKJc181V0Wr4psTYyxhLVysD-rcOsYasQ',INDEPENDENCIA:'1NYkBzV1soP61mvLfuDWvA3w8pyaihmXJh9rNmTbByuw'},plan=[];
+  function enlace(){$('rnXlsLink').href='https://docs.google.com/spreadsheets/d/'+EXCEL[$('rnDist').value]+'/export?format=xlsx';}
+  function marcas(){return Array.from($('rnSecs').querySelectorAll('input:checked')).map(function(x){return x.value;});}
+  async function conDrive(fn){if(RN.busy)return;RN.busy=true;$('rnErr').hidden=true;['rnDrv','rnGo','rnDist'].forEach(function(i){$(i).disabled=true;});
+    try{await fn();}catch(e){$('rnDrvMsg').textContent='';$('rnErr').textContent=e.message;$('rnErr').hidden=false;}finally{RN.busy=false;['rnDrv','rnGo','rnDist'].forEach(function(i){$(i).disabled=false;});}}
+  $('rnDist').addEventListener('change',function(){enlace();plan=[];$('rnPlan').hidden=true;$('rnDrvMsg').textContent='';});enlace();
+  $('rnDrv').addEventListener('click',function(){conDrive(async function(){
+    var msg=$('rnDrvMsg'),dist=$('rnDist').value;msg.textContent='Buscando la carpeta '+dist+' en Drive…';
+    var d=(await drvConReintento(function(){return drvList('reportes');})).filter(function(x){return x.folder&&rnNorm(x.name)===dist;});if(d.length!==1)throw new Error('No se encontró la carpeta '+dist+' entre los reportes de Drive.');
+    var carpetas=(await drvConReintento(function(){return drvList('reportes',d[0].id);})).filter(function(x){return x.folder&&/^S\d{2}$/i.test(x.name);}),n=0;
+    var files=(await drvPool(carpetas,async function(c){var l=await drvConReintento(function(){return drvList('reportes',c.id);});msg.textContent='Revisando sectores: '+(++n)+' de '+carpetas.length;return l.filter(drvExcel);})).flat();
+    plan=rnPlan(files);var listos=plan.filter(function(x){return x.base&&x.nuevo;});
+    $('rnSecs').innerHTML=plan.map(function(x){var ok=x.base&&x.nuevo;return '<label><input type="checkbox" value="'+x.sector+'"'+(ok?' checked':' disabled')+'> '+x.sector+' · '+(ok?dia(x.base).slice(0,5)+' → '+dia(x.nuevo).slice(0,5)+(x.falta.length?' ⚠ falta '+esc(x.falta.map(function(f){return f.split(' ')[0]+' del '+dia(f.split(' ')[1]).slice(0,5);}).join(', ')):''):x.base?'todavía sin reporte nuevo':'sin base')+'</label>';}).join('');
+    $('rnPlan').hidden=false;msg.textContent=listos.length?listos.length+' sectores ya tienen reporte nuevo.':'Ningún sector tiene todavía un reporte bajado desde el '+dia(RN_INICIO)+'.';
+  });});
+  $('rnAll').addEventListener('click',function(){$('rnSecs').querySelectorAll('input:not(:disabled)').forEach(function(x){x.checked=true;});});
+  $('rnNone').addEventListener('click',function(){$('rnSecs').querySelectorAll('input').forEach(function(x){x.checked=false;});});
+  $('rnGo').addEventListener('click',function(){conDrive(async function(){
+    var m=marcas(),l=[],n=0,err=[];if(!m.length)throw new Error('Marca al menos un sector.');
+    RN.arch=RN.arch.filter(function(a){return m.indexOf(a.sector)<0;});
+    plan.filter(function(x){return m.indexOf(x.sector)>=0;}).forEach(function(x){l=l.concat(x.files);});
+    var r=await drvPoolParcial(l,async function(x){var f=await drvConReintento(function(){return drvFile(x);});await leer(f);$('rnDrvMsg').textContent='Bajando de Drive: '+(++n)+' de '+l.length;},2);
+    r.fallos.forEach(function(f){err.push(f.item.name+': '+f.error);});$('rnDrvMsg').textContent='✓ '+n+' reportes cargados de Drive.'+(RN.units?'':' Falta el Excel de revisión.');
+    if(err.length){$('rnErr').textContent='No se pudieron cargar:\n'+err.join('\n');$('rnErr').hidden=false;}calcular();
+  });});
   $('rnClear').addEventListener('click',function(){RN.units=null;RN.arch=[];RN.res=[];$('rnErr').hidden=true;calcular();});
   calcular();
 })();
