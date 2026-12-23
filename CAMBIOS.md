@@ -32,3 +32,5 @@
 - 2026-12-23: Rentas, cada columna dice «Predio» o «Contribuyente» en una sola fila de títulos (al bajar, la segunda fila tapaba el grupo) y una línea separa los dos bloques.
 - 2026-12-23: Rentas, «Publicar en Pendientes» envía solo el técnico elegido y conserva lo publicado de los demás (opción para quitarlos); con «Todos», como antes.
 - 2026-12-23: Rentas, la lista de sectores muestra la hora de descarga; si un reporte se bajó dos veces el mismo día se usa el más reciente.
+- 2026-12-23: Rentas, «Quitar a los demás» pide confirmar, vale para una sola publicación y se desmarca al cambiar de técnico.
+- 2026-12-23: Rentas, «correcto» en la observación ya no cuenta como verbo de cambio (igual en Informe Rentas v25).

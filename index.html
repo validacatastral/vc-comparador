@@ -5040,7 +5040,7 @@ var RN_GRUPOS=[
   {id:'forma',nombre:'forma de adquisición',re:/ADQUISICION/,campos:['Forma de Adquisición']},
   {id:'titular',nombre:'titular',re:/TITULAR(?!IDAD)|PROPIETARIO/,campos:[]}
 ];
-var RN_VERBO=/\b(?:CORR[IE]\w*|ACTUALI\w*|AGREG\w*|MODIF\w*|CAMBI\w*|CARGA\w*|TRASLAD\w*|ELIMIN\w*|RETIR\w*|QUIT\w*|COLOC\w*|CONSIGN\w*)/;
+var RN_VERBO=/\b(?:CORR(?:IG|IJ|EG|ECCI)\w*|ACTUALI\w*|AGREG\w*|MODIF\w*|CAMBI\w*|CARGA\w*|TRASLAD\w*|ELIMIN\w*|RETIR\w*|QUIT\w*|COLOC\w*|CONSIGN\w*)/;
 /* Una oración que habla de otra unidad (otro Sec-Mz-Lt) no declara nada de esta. */
 function rnMovio(obs,smz){
   var propias=rnNorm(obs).split('.').filter(function(f){var m=f.match(/\b\d{2}-\s?\d{3}-\s?\d{3}\b/g);return !m||!smz||m.some(function(x){return x.replace(/\s/g,'')===smz;});}).join('.');
@@ -5236,11 +5236,12 @@ function rnSoloTecnico(filas,previas,tec,tecDe,sectores){
   }
   try{$('rnClave').value=localStorage.getItem('vc-cmp-rentas-key')||sessionStorage.getItem('vc-cmp-rentas-key')||'';$('rnRec').checked=!!localStorage.getItem('vc-cmp-rentas-key');}catch(e){}
   function guardarClave(){var k=$('rnClave').value.trim(),rec=$('rnRec').checked;try{localStorage.removeItem('vc-cmp-rentas-key');sessionStorage.removeItem('vc-cmp-rentas-key');if(k)(rec?localStorage:sessionStorage).setItem('vc-cmp-rentas-key',k);}catch(e){}}
-  $('rnPubForm').addEventListener('submit',function(e){e.preventDefault();});$('rnClave').addEventListener('change',guardarClave);$('rnRec').addEventListener('change',guardarClave);
+  $('rnPubForm').addEventListener('submit',function(e){e.preventDefault();});$('rnSolo').addEventListener('change',function(){$('rnEnviar').dataset.ok='';$('rnPubMsg').textContent='';});$('rnTec').addEventListener('change',function(){$('rnSolo').checked=false;$('rnEnviar').dataset.ok='';});$('rnClave').addEventListener('change',guardarClave);$('rnRec').addEventListener('change',guardarClave);
   $('rnEnviar').addEventListener('click',async function(){
     var m=$('rnPubMsg'),k=$('rnClave').value.trim(),l=paquetes(),out=[];if(!k){m.textContent='Falta la clave: está en CONTROL RENTAS › Informe Rentas › Clave para publicar desde el Comparador.';return;}
     if(!l.length){m.textContent='No hay sectores comparados para publicar.';return;}
-    this.disabled=true;m.textContent='Publicando…';
+    if($('rnTec').value&&$('rnSolo').checked&&this.dataset.ok!=='1'){this.dataset.ok='1';m.textContent='⚠ Se va a quitar de Pendientes lo de los demás técnicos en estos sectores. Pulsa otra vez para confirmar, o desmarca la casilla.';return;}
+    this.dataset.ok='';this.disabled=true;m.textContent='Publicando…';
     var tec=$('rnTec').value,solo=$('rnSolo').checked,mapa=new Map((RN.units||[]).map(function(u){return [u.crc,u.tec];})),nuevas=0;
     for(var i=0;i<l.length;i++){try{
       nuevas=l[i].filas.length;
@@ -5248,7 +5249,7 @@ function rnSoloTecnico(filas,previas,tec,tecDe,sectores){
         if(!solo){var res=await fetch(RN_API+'&_='+Date.now(),{cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(60000)}),y=await res.json();if(!y.ok)throw new Error('no se pudo leer lo ya publicado; no se envió nada');prev=((y.sicun||{})[l[i].distrito]||{}).filas||[];}
         l[i].filas=rnSoloTecnico(l[i].filas,prev,tec,function(c){return mapa.get(c)||'';},ids);}
       var d=await pubPost(RN_API.split('?')[0],Object.assign({k:k},l[i]));out.push('✓ '+l[i].distrito+': '+nuevas+' unidades de '+(tec||'todos')+' en '+d.sectores+' sectores'+(tec?solo?' (se quitó a los demás)':' (los demás quedan igual)':''));}catch(e){out.push('✗ '+l[i].distrito+': '+(/^\s*</.test(e.message)?'el script de Rentas todavía no acepta publicar: falta crear la nueva versión de la implementación':e.message));}}
-    m.textContent=out.join(' · ');this.disabled=false;
+    m.textContent=out.join(' · ');$('rnSolo').checked=false;this.disabled=false; /* «Quitar a los demás» vale para una sola publicación */
   });
   $('rnEst').innerHTML='<option value="pend">Lo que falta o hay que revisar</option><option value="">Todos</option>'+Object.keys(NOMBRES).map(function(k){return '<option value="'+k+'">'+NOMBRES[k]+'</option>';}).join('');
   ['rnTec','rnSec','rnEst'].forEach(function(id){$(id).addEventListener('change',pintar);});$('rnQ').addEventListener('input',pintar);$('rnXls').addEventListener('click',exportar);
