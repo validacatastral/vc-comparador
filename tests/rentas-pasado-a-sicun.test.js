@@ -1,0 +1,56 @@
+// Pestaña Rentas: lo marcado en el Excel de revisión contra cómo quedó en SICUN. Datos inventados.
+'use strict';
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict');
+const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
+function cut(a,b){const i=html.indexOf(a),j=html.indexOf(b,i);assert(i>=0&&j>i,'no se halló: '+a);return html.slice(i,j);}
+const T=vm.runInNewContext('var opts={normalize:true,tolerance:true};'+cut('function stripAccents','\n')+cut('function txt(v){','function normKey')+'\n'+cut('function c2norm','\n')+'\n'+cut('function c2campo','\n')+'\n'+cut('function c2up','\n')+'\n'+cut('function c2titularReglas','\n}\n')+'\n}\n'+cut('/* ===== RENTAS (inicio)','/* ===== RENTAS (fin')+
+ '({rnCod,rnLista,rnCorrecto,rnUnidades,rnMovio,rnRepartir,rnNombre,rnMapa,rnCruzar})');
+const j=x=>JSON.parse(JSON.stringify(x));
+assert.equal(T.rnCod('0000000000000000000040134'),'40134');assert.equal(T.rnCod('SM0000417945'),'SM417945');
+assert.deepEqual(j(T.rnLista(', 000000211743, 000000000099')),['211743','99']);
+const AC='ACTUALIZAR CODIGO',CO='CORREGIR CODIGO';
+assert.deepEqual(j(T.rnCorrecto('P: 0000054645· C: 0000057629.',AC,AC)),{predio:'54645',contribs:['57629']});
+assert.deepEqual(j(T.rnCorrecto('CP - 0000040055\nCC - 0000044164',AC,AC)),{predio:'40055',contribs:['44164']});
+assert.deepEqual(j(T.rnCorrecto('CP: 10. CC: 20. CC: 30',AC,AC)),{predio:'10',contribs:['20','30']});
+assert.deepEqual(j(T.rnCorrecto('0000308488',AC,AC)),{predio:'308488',contribs:[]});
+assert.deepEqual(j(T.rnCorrecto('0000024010',AC,'SIN CODIGO')),{predio:'24010',contribs:[]});
+assert.deepEqual(j(T.rnCorrecto('CC - 0000044164','CONFORME',AC)),{predio:'',contribs:['44164']});
+// Observación: solo cuenta lo que dice que movió
+assert.deepEqual(j(T.rnMovio('CP CORRECTO. SE CORRIGE TIPO DE DOCUMENTO')),['documento']);
+assert.deepEqual(j(T.rnMovio('CP Y CC SE CORRIGE. ADEMAS SE CORRIGE, CONDICION DEL TITULAR, TIPO DE DOCUMENTO')),['condicion','documento']);
+assert.deepEqual(j(T.rnMovio('NO PRESENTA CC, NUEVOS COTITULARES EN PARTIDA 43000748')),[]);
+assert.deepEqual(j(T.rnMovio('SIN CODIGO PORQUE SON NUEVOS PROPIETARIOS SEGUN PARTIDA')),[]);
+assert.deepEqual(j(T.rnMovio('SE CORRIGE EL TITULAR EN BASE A SUNARP. SE AGREGA TIPO DE DOCUMENTO, TIPO DE PARTIDA REGISTRAL Y NUMERO DE PARTIDA.')),['titular','documento','partida']);
+assert.deepEqual(j(T.rnMovio('EL CODIGO ES CORRECTO. SE DEBE MODIFICAR TITULAR, CODIGO DE LA UNIDAD 46-052-005. SEGUN RENTAS','46-030-022')),[]);
+assert.deepEqual(j(T.rnMovio('SE DEBE MODIFICAR TITULAR, CODIGO DE LA UNIDAD 46-052-005.','46-052-005')),['titular']);
+// Cruce
+const crc=n=>'15011004001'+String(n).padStart(3,'0')+'010101001'+'0';
+const K='Código de Referencia Catastral',fila=(n,p,c,o)=>Object.assign({[K]:crc(n),'Código Predial de Rentas':p,'Código Contribuyente de Rentas':c,'Condición del Titular':'PROPIETARIO ÚNICO','Forma de Adquisición':'COMPRA VENTA','Tipo de Documento':'ESCRITURA PÚBLICA','Tipo de Partida Registral':'PARTIDA ELECTRÓNICA','Número de Partida Registral':'12345678'},o);
+const sin={'Tipo de Partida Registral':'','Número de Partida Registral':''};
+const casos=[ // [n, marca predio, marca contrib, correcto, obs, base, nuevo, esperado]
+ [1,'CORREGIR CÓDIGO','CONFORME','P: 200','',['0100',', 5'],['0200','5'],'pasado'],
+ [2,'CORREGIR CÓDIGO','CONFORME','P: 200','',['0100','5'],['0100','5'],'falta'],
+ [3,'CORREGIR CÓDIGO','CONFORME','P: 200','',['0100','5'],['0020','5'],'distinto'],
+ [4,'CONFORME','CONFORME','','',['0100','5'],['0100','5'],'igual'],
+ [5,'CONFORME','CONFORME','','',['0100','5'],['0101','5'],'sinmarca'],
+ [6,'SIN CÓDIGO','SIN CÓDIGO','','',['0100','5'],['',''],'pasado'],
+ [7,'SIN CÓDIGO','CONFORME','','',['0100','5'],['0100','5'],'falta'],
+ [8,'CONFORME','ACTUALIZAR CÓDIGO','C: 7, 6','',['0100','5'],['0100','000006, 000007'],'pasado'],
+ [9,'ACTUALIZAR CÓDIGO','ACTUALIZAR CÓDIGO','300','',['0100','5'],['0300','5'],'codigo'],
+ [10,'','','','',['0100','5'],['0100','5'],'nomarcado'],
+ [11,'CONFORME','CONFORME','','SE AGREGA NUMERO DE PARTIDA',['0100','5',sin],['0100','5',{'Número de Partida Registral':''}],'partida'],
+ [12,'CONFORME','CONFORME','','SE CORRIGE TIPO DE DOCUMENTO',['0100','5'],['0100','5'],'revisar'],
+ [13,'CONFORME','CONFORME','','',['0100','5',sin],['0100','5',sin],'igual'],   // partida incompleta, pero nadie la observó
+ [14,'CONFORME','DISTINTO TITULAR','','',['0100','5'],['0100','5'],'igual'],
+ [15,'CONFORME','INCOMPLETO','','',['0100','5'],['0100','5'],'revisar'],
+ [16,'CONFORME','CONFORME','','',['0100','5'],null,'noesta']];
+const units=T.rnUnidades([[K,'REVISADO POR','PREDIO','CONTRIBUYENTE','CÓDIGO CORRECTO\n(P: predio · C: contrib.)','OBSERVACIONES']].concat(casos.map(c=>[crc(c[0]),'ANA',c[1],c[2],c[3],c[4]])));
+assert.equal(units.length,casos.length);
+const lado=i=>T.rnMapa(casos.filter(c=>c[i]).map(c=>fila(c[0],...c[i])));
+assert.deepEqual(j(T.rnNombre('rep_UA_15011004_261201 (1).xlsx')),{tipo:'UA',sector:'15011004',dia:'261201'});
+const rep=T.rnRepartir([{tipo:'UA',sector:'15011004',dia:'261223',mapa:lado(6)},{tipo:'UA',sector:'15011004',dia:'261201',mapa:lado(5)}]);
+assert.equal(rep['15011004'].diaBase,'261201');assert.equal(rep['15011004'].diaNuevo,'261223');
+const r=T.rnCruzar(units,rep);casos.forEach((c,i)=>assert.equal(r[i].estado,c[7],'caso '+c[0]+': '+JSON.stringify(r[i])));
+// Sin reporte nuevo no se acusa nada
+assert.equal(T.rnCruzar(units,T.rnRepartir([{tipo:'UA',sector:'15011004',dia:'261201',mapa:lado(5)}]))[1].estado,'sinreporte');
+console.log('ok rentas-pasado-a-sicun');
