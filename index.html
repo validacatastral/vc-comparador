@@ -499,10 +499,10 @@ input, select, textarea, button {max-width:100%;}
     <div id="rnMsg" class="bulkmsg" role="status"></div>
     <div id="rnErr" class="err" role="alert" style="white-space:pre-line" hidden></div>
     <div class="panel stats" id="rnStats"></div>
-    <div class="actions"><label>Técnico <select id="rnTec"></select></label><label>Sector <select id="rnSec"></select></label><label>Resultado <select id="rnEst"></select></label><label>Buscar <input id="rnQ" type="text" placeholder="CRC o Sec-Mz-Lt" autocomplete="off"></label><button type="button" class="rbtn" id="rnXls" disabled>Descargar Excel</button><button type="button" class="rbtn" id="rnClear">Quitar archivos</button><span id="rnInfo" class="sub" role="status"></span></div>
+    <div class="actions"><label>Técnico <select id="rnTec"></select></label><label>Sector <select id="rnSec"></select></label><label>Resultado <select id="rnEst"></select></label><label>Buscar <input id="rnQ" name="rn-buscar" type="search" placeholder="CRC o Sec-Mz-Lt" autocomplete="off"></label><button type="button" class="rbtn" id="rnXls" disabled>Descargar Excel</button><button type="button" class="rbtn" id="rnClear">Quitar archivos</button><span id="rnInfo" class="sub" role="status"></span></div>
     <details class="panel" id="rnPub" style="padding:10px 18px;margin-top:12px;font-size:13px;line-height:1.6"><summary style="cursor:pointer"><b>Publicar en Pendientes</b></summary>
       <p style="margin:8px 0">Los técnicos lo ven en Pendientes › Rentas, sección «Pendientes en SICUN». Va todo lo cargado, sin importar los filtros. No lleva nombres ni DNI.</p>
-      <p style="margin:0"><label>Clave de Rentas <input id="rnClave" type="password" autocomplete="off"></label> <label><input id="rnRec" type="checkbox"> Recordar en este equipo</label> <button type="button" class="rbtn" id="rnEnviar" disabled>Publicar</button> <span id="rnPubMsg" role="status"></span></p></details>
+      <form id="rnPubForm" style="margin:0"><input type="text" name="username" autocomplete="username" value="Rentas" readonly hidden><label>Clave de Rentas <input id="rnClave" name="rn-clave" type="password" autocomplete="new-password"></label> <label><input id="rnRec" type="checkbox"> Recordar en este equipo</label> <button type="button" class="rbtn" id="rnEnviar" disabled>Publicar</button> <span id="rnPubMsg" role="status"></span></form></details>
     <details class="panel" style="padding:10px 18px;margin-top:12px;font-size:13px;line-height:1.6"><summary style="cursor:pointer"><b>¿Cómo leer esta tabla?</b></summary>
       <p style="margin:8px 0 0"><b>SICUN antes:</b> el código que tenía la unidad en el reporte de SICUN del 01/12/2026, antes de la revisión.</p>
       <p style="margin:4px 0 0"><b>Debe quedar:</b> lo que el técnico marcó en el Excel de revisión. Debajo dice qué marcó y, si toca, a quién da Rentas ese predio.</p>
@@ -5194,7 +5194,7 @@ function rnMapa(rows){var m=new Map();rows.forEach(function(r){var k=txt(r['Cód
     pintar();
   }
   function opciones(id,l){var v=$(id).value;$(id).innerHTML='<option value="">Todos</option>'+l.map(function(x){return '<option>'+esc(x)+'</option>';}).join('');if(l.indexOf(v)>=0)$(id).value=v;}
-  function filtradas(conEstado){var t=$('rnTec').value,s=$('rnSec').value,e=$('rnEst').value,q=$('rnQ').value.trim().toUpperCase();
+  function filtradas(conEstado){var t=$('rnTec').value,s=$('rnSec').value,e=$('rnEst').value;if(/[^\d\s-]/.test($('rnQ').value))$('rnQ').value='';var q=$('rnQ').value.trim();
     return RN.res.filter(function(r){return (!t||r.tec===t)&&(!s||r.crc.slice(0,8)===s)&&(!q||r.crc.indexOf(q)>=0||r.smz.indexOf(q)>=0)&&(!conEstado||(e==='pend'?pendiente(r):!e||r.estado===e));});}
   function pendiente(r){return ['pasado','igual','marca','visto','nomarcado','sinreporte'].indexOf(r.estado)<0;}
   function lista(l){return l&&l.length?l.join(', '):'(vacío)';}
@@ -5226,7 +5226,7 @@ function rnMapa(rows){var m=new Map();rows.forEach(function(r){var k=txt(r['Cód
   }
   try{$('rnClave').value=localStorage.getItem('vc-cmp-rentas-key')||sessionStorage.getItem('vc-cmp-rentas-key')||'';$('rnRec').checked=!!localStorage.getItem('vc-cmp-rentas-key');}catch(e){}
   function guardarClave(){var k=$('rnClave').value.trim(),rec=$('rnRec').checked;try{localStorage.removeItem('vc-cmp-rentas-key');sessionStorage.removeItem('vc-cmp-rentas-key');if(k)(rec?localStorage:sessionStorage).setItem('vc-cmp-rentas-key',k);}catch(e){}}
-  $('rnClave').addEventListener('change',guardarClave);$('rnRec').addEventListener('change',guardarClave);
+  $('rnPubForm').addEventListener('submit',function(e){e.preventDefault();});$('rnClave').addEventListener('change',guardarClave);$('rnRec').addEventListener('change',guardarClave);
   $('rnEnviar').addEventListener('click',async function(){
     var m=$('rnPubMsg'),k=$('rnClave').value.trim(),l=paquetes(),out=[];if(!k){m.textContent='Falta la clave: está en CONTROL RENTAS › Informe Rentas › Clave para publicar desde el Comparador.';return;}
     if(!l.length){m.textContent='No hay sectores comparados para publicar.';return;}
