@@ -5043,7 +5043,9 @@ var RN_GRUPOS=[
 var RN_VERBO=/\b(?:CORR(?:IG|IJ|EG|ECCI)\w*|ACTUALI\w*|AGREG\w*|MODIF\w*|CAMBI\w*|CARGA\w*|TRASLAD\w*|ELIMIN\w*|RETIR\w*|QUIT\w*|COLOC\w*|CONSIGN\w*)/;
 /* Una oración que habla de otra unidad (otro Sec-Mz-Lt) no declara nada de esta. */
 function rnMovio(obs,smz){
-  var propias=rnNorm(obs).split('.').filter(function(f){var m=f.match(/\b\d{2}-\s?\d{3}-\s?\d{3}\b/g);return !m||!smz||m.some(function(x){return x.replace(/\s/g,'')===smz;});}).join('.');
+  /* Una frase que habla de otra unidad no cuenta; tampoco la que la continúa («… 22-058-031. MODIFICANDO EL PROPIETARIO…») */
+  var ajena=false,propias=rnNorm(obs).split('.').filter(function(f){var m=f.match(/\b\d{2}-\s?\d{3}-\s?\d{3}\b/g);
+    if(m)ajena=!!smz&&!m.some(function(x){return x.replace(/\s/g,'')===smz;});else if(!/^\s*[A-Z]+(?:ANDO|IENDO)\b/.test(f))ajena=false;return !ajena;}).join('.');
   var out=[];propias.replace(/CONDICION (?:DEL?|DE LOS?) TITULAR(?:ES)?/g,'CONDICION').split(/[.;,\n]| ADEMAS | TAMBIEN /).reduce(function(prev,f){
     var verbo=RN_VERBO.test(f)?f:'',activo=verbo||(prev&&!/\b(?:SEGUN|POR|PORQUE|YA QUE|EN BASE|FIGUR\w*|NUEVOS?|NO)\b/.test(f));
     if(activo)RN_GRUPOS.forEach(function(g){var i=f.search(g.re);if(i<0||out.indexOf(g.id)>=0)return;if(/\b(?:SEGUN|POR|PORQUE|YA QUE|EN BASE A?|FIGUR\w*|NUEVOS?)\b[^.]*$/.test(f.slice(verbo?f.search(RN_VERBO):0,i)))return;out.push(g.id);});
