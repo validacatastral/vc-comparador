@@ -5040,7 +5040,7 @@ var RN_GRUPOS=[
   {id:'forma',nombre:'forma de adquisición',re:/ADQUISICION/,campos:['Forma de Adquisición']},
   {id:'titular',nombre:'titular',re:/TITULAR(?!IDAD)|PROPIETARIO/,campos:[]}
 ];
-var RN_VERBO=/\b(?:CORR[IE]\w*|ACTUALI\w*|AGREG\w*|MODIF\w*|CAMBI\w*|CARGA\w*|TRASLAD\w*|ELIMIN\w*|RETIR\w*|QUIT\w*|COLOC\w*|CONSIGN\w*)/;
+var RN_VERBO=/\b(?:CORR(?:IG|IJ|EG|ECCI)\w*|ACTUALI\w*|AGREG\w*|MODIF\w*|CAMBI\w*|CARGA\w*|TRASLAD\w*|ELIMIN\w*|RETIR\w*|QUIT\w*|COLOC\w*|CONSIGN\w*)/;
 /* Una oración que habla de otra unidad (otro Sec-Mz-Lt) no declara nada de esta. */
 function rnMovio(obs,smz){
   var propias=rnNorm(obs).split('.').filter(function(f){var m=f.match(/\b\d{2}-\s?\d{3}-\s?\d{3}\b/g);return !m||!smz||m.some(function(x){return x.replace(/\s/g,'')===smz;});}).join('.');

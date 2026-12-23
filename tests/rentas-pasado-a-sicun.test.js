@@ -23,6 +23,7 @@ assert.deepEqual(j(T.rnMovio('SIN CODIGO PORQUE SON NUEVOS PROPIETARIOS SEGUN PA
 assert.deepEqual(j(T.rnMovio('SE CORRIGE EL TITULAR EN BASE A SUNARP. SE AGREGA TIPO DE DOCUMENTO, TIPO DE PARTIDA REGISTRAL Y NUMERO DE PARTIDA.')),['titular','documento','partida']);
 assert.deepEqual(j(T.rnMovio('EL CODIGO ES CORRECTO. SE DEBE MODIFICAR TITULAR, CODIGO DE LA UNIDAD 46-052-005. SEGUN RENTAS','46-030-022')),[]);
 assert.deepEqual(j(T.rnMovio('SE DEBE MODIFICAR TITULAR, CODIGO DE LA UNIDAD 46-052-005.','46-052-005')),['titular']);
+assert.deepEqual(j(T.rnMovio('CP CORRECTO. CC INCOMPLETO, SOLO EXISTE UN TITULAR CON CC.')),[]);
 // Cruce
 const crc=n=>'15011004001'+String(n).padStart(3,'0')+'010101001'+'0';
 const K='Código de Referencia Catastral',fila=(n,p,c,o)=>Object.assign({[K]:crc(n),'Código Predial de Rentas':p,'Código Contribuyente de Rentas':c,'Condición del Titular':'PROPIETARIO ÚNICO','Forma de Adquisición':'COMPRA VENTA','Tipo de Documento':'ESCRITURA PÚBLICA','Tipo de Partida Registral':'PARTIDA ELECTRÓNICA','Número de Partida Registral':'12345678'},o);
