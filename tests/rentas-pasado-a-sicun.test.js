@@ -62,6 +62,15 @@ assert.equal(J(I,['5'],['5'],['5'],false),'igual');assert.equal(J(I,['5'],['5'],
 // Escribió solo el que agregó: vale si el que queda es titular en Rentas; si no, quedó distinto
 const agrega=t=>T.rnCruzar(T.rnUnidadesApi([[crc(1),'ANA','CONFORME','CORREGIR CÓDIGO','',['9'],[],t]]),T.rnRepartir([{tipo:'UA',sector:'15011004',dia:'261201',mapa:T.rnMapa([fila(1,'0100','5')])},{tipo:'UA',sector:'15011004',dia:'261223',mapa:T.rnMapa([fila(1,'0100','5, 9')])}]))[0].estado;
 assert.equal(agrega(['5']),'marca');assert.equal(agrega(['9']),'distinto');
+// REVISADO SICUN: quita un aviso, nunca un código sin pasar, y vence si SICUN cambia después
+const vis=(v,mC,tit,cods)=>T.rnCruzar(T.rnUnidadesApi([[crc(1),'ANA','CONFORME',mC,'',mC==='CORREGIR CÓDIGO'?['9']:[],[],tit,v]]),T.rnRepartir(Object.keys(cods).map(d=>({tipo:'UA',sector:'15011004',dia:d,mapa:T.rnMapa([fila(1,'0100',cods[d])])}))))[0].estado;
+const v23=['261223','h'],I2=['5','6'];
+assert.equal(vis(0,'INCOMPLETO',I2,{261201:'5',261223:'5'}),'revisar');assert.equal(vis(1,'INCOMPLETO',I2,{261201:'5',261223:'5'}),'revisar');
+assert.equal(vis(v23,'INCOMPLETO',I2,{261201:'5',261223:'5'}),'visto');assert.equal(vis(v23,'INCOMPLETO',I2,{261201:'5',261223:'5',261226:'5'}),'visto');
+assert.equal(vis(v23,'INCOMPLETO',I2,{261201:'5',261223:'5',261226:'7'}),'revisar');assert.equal(vis(v23,'INCOMPLETO',I2,{261201:'5',261226:'5'}),'revisar');
+assert.equal(vis(v23,'CORREGIR CÓDIGO',['9'],{261201:'5',261223:'5'}),'falta');assert.equal(vis(v23,'CORREGIR CÓDIGO',['9'],{261201:'5',261223:'8'}),'distinto');
+{const n=d=>['UA','TIT'].map(t=>({name:'rep_'+t+'_15011004_'+d+'.xlsx'})),fs2=['261201','261223','261226'].flatMap(n),u=T.rnUnidadesApi([[crc(1),'ANA','','','',[],[],[],v23]]);
+assert.equal(T.rnPlan(fs2)[0].files.length,4);assert.deepEqual(j(T.rnPlan(fs2,u)[0].files.map(f=>f.name)).filter(f=>/261223/.test(f)),['rep_UA_15011004_261223.xlsx']);}
 // Sin reporte nuevo no se acusa nada
 assert.equal(T.rnCruzar(units,T.rnRepartir([{tipo:'UA',sector:'15011004',dia:'261201',mapa:lado(5)}]))[1].estado,'sinreporte');
 // Lo que publica el script de Rentas da el mismo resultado que el Excel
