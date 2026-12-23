@@ -34,3 +34,4 @@
 - 2026-12-23: Rentas, la lista de sectores muestra la hora de descarga; si un reporte se bajó dos veces el mismo día se usa el más reciente.
 - 2026-12-23: Rentas, «Quitar a los demás» pide confirmar, vale para una sola publicación y se desmarca al cambiar de técnico.
 - 2026-12-23: Rentas, «correcto» en la observación ya no cuenta como verbo de cambio (igual en Informe Rentas v25).
+- 2026-12-23: Rentas, la frase que continúa hablando de otra unidad tampoco cuenta como cambio (igual en Informe Rentas v26).
