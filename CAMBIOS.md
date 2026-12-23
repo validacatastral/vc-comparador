@@ -31,3 +31,4 @@
 - 2026-12-23: Rentas, el navegador rellenaba «Buscar» con la dirección guardada y la tabla salía en 0: el buscador solo acepta números y guiones, y la clave va en su propio formulario.
 - 2026-12-23: Rentas, cada columna dice «Predio» o «Contribuyente» en una sola fila de títulos (al bajar, la segunda fila tapaba el grupo) y una línea separa los dos bloques.
 - 2026-12-23: Rentas, «Publicar en Pendientes» envía solo el técnico elegido y conserva lo publicado de los demás (opción para quitarlos); con «Todos», como antes.
+- 2026-12-23: Rentas, la lista de sectores muestra la hora de descarga; si un reporte se bajó dos veces el mismo día se usa el más reciente.

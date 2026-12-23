@@ -71,6 +71,9 @@ assert.equal(vis(v23,'INCOMPLETO',I2,{261201:'5',261223:'5',261226:'7'}),'revisa
 assert.equal(vis(v23,'CORREGIR CÓDIGO',['9'],{261201:'5',261223:'5'}),'falta');assert.equal(vis(v23,'CORREGIR CÓDIGO',['9'],{261201:'5',261223:'8'}),'distinto');
 {const n=d=>['UA','TIT'].map(t=>({name:'rep_'+t+'_15011004_'+d+'.xlsx'})),fs2=['261201','261223','261226'].flatMap(n),u=T.rnUnidadesApi([[crc(1),'ANA','','','',[],[],[],v23]]);
 assert.equal(T.rnPlan(fs2)[0].files.length,4);assert.deepEqual(j(T.rnPlan(fs2,u)[0].files.map(f=>f.name)).filter(f=>/261223/.test(f)),['rep_UA_15011004_261223.xlsx']);}
+// Mismo reporte bajado dos veces el mismo día: el más reciente, venga en el orden que venga
+{const a={name:'rep_UA_15011004_261223.xlsx',modificado:'2026-12-23T21:00:00Z',id:'a'},b={name:a.name,modificado:'2026-12-23T23:00:00Z',id:'b'},o={name:'rep_UA_15011004_261201.xlsx',id:'o'};
+[[a,b,o],[b,a,o]].forEach(l=>{const p=T.rnPlan(l)[0];assert.deepEqual(j(p.files.map(f=>f.id)).sort(),['b','o']);assert.equal(p.hora,b.modificado);});}
 // Publicar un solo técnico conserva a los demás del sector
 {const q=n=>({crc:crc(n),estado:'falta',predio:['','',''],contrib:['','',''],detalle:''}),de=c=>({[crc(1)]:'ANA',[crc(2)]:'LUIS',[crc(3)]:'LUIS'})[c]||'',S=['15011004'],ids=l=>j(l.map(f=>f.crc));
 assert.deepEqual(ids(T.rnSoloTecnico([q(1),q(2)],[q(3),q(1),q(9)],'ANA',de,S)),[crc(1),crc(3)]);assert.deepEqual(ids(T.rnSoloTecnico([q(1),q(2)],[],'ANA',de,S)),[crc(1)]);assert.deepEqual(ids(T.rnSoloTecnico([],[q(1),q(3)],'ANA',de,S)),[crc(3)]);assert.deepEqual(ids(T.rnSoloTecnico([],[q(3)],'ANA',de,['15011005'])),[]);}
