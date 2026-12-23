@@ -345,7 +345,7 @@ html[data-vctheme="vclight"] .val.new{background:rgba(15,110,86,.09);}
 .empty .big{font-size:15px;font-weight:600;color:var(--text-prime);margin-bottom:6px;font-family:var(--font-head);letter-spacing:.5px;}
 .empty.clean .big{color:var(--green);}
 .hidden{display:none;}
-#rnSection{display:none;}body.rn-on #rnSection{display:block;}body.rn-on .wrap>*:not(#rnSection):not(.rntabs):not(footer){display:none!important;}.rntabs{margin-bottom:18px;}.rntabs .on{border-color:var(--accent);color:var(--accent);}#rnSection input[type=file]{max-width:220px;}
+#rnSection{display:none;}body.rn-on #rnSection{display:block;}body.rn-on .wrap>*:not(#rnSection):not(.rntabs):not(footer){display:none!important;}.rntabs{margin-bottom:18px;}.rntabs .on{border-color:var(--accent);color:var(--accent);}#rnSection input[type=file]{max-width:220px;}#rnSection select,#rnSection .actions input{min-height:34px;}@media(max-width:640px){#rnSection .bulkdrop{flex-wrap:wrap;}#rnSection .stats{grid-template-columns:repeat(2,1fr)!important;}#rnSection .actions label{width:100%;}#rnSection .actions select,#rnSection .actions input{width:100%;font-size:16px;}}
 .err{background:var(--red-wash);border:1px solid var(--red);color:var(--red);padding:12px 16px;border-radius:8px;font-size:13px;margin-top:14px;font-family:var(--font-mono);}
 .warnbox{background:var(--bg-panel);border:1px solid var(--amber);border-radius:var(--radius);padding:12px 16px;font-size:12.5px;color:var(--amber);font-family:var(--font-mono);margin-top:14px;letter-spacing:.3px;}
 .legend{font-family:var(--font-mono);font-size:10px;letter-spacing:1px;color:var(--text-dim);margin-top:10px;}
@@ -490,10 +490,10 @@ input, select, textarea, button {max-width:100%;}
     <div class="panel" style="padding:14px 18px;margin-bottom:12px">
       <p style="margin:0 0 10px"><b>1. Reportes</b> <button type="button" class="rbtn" id="rnDrv">☁ Traer de Drive</button> <label>Distrito <select id="rnDist"><option value="COMAS">Comas</option><option value="INDEPENDENCIA">Independencia</option></select></label></p>
       <div id="rnPlan" hidden><p class="sub" style="font-size:12px;margin:0 0 8px">Marca los sectores que quieras cruzar. <button type="button" id="rnAll">Todos</button> <button type="button" id="rnNone">Ninguno</button></p><div id="rnSecs" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:6px 18px;font-family:var(--font-mono);font-size:12px;margin-bottom:10px"></div><button type="button" class="rbtn" id="rnGo">Cargar marcados</button></div>
-      <p style="margin:10px 0 0"><b>2. Excel de revisión</b> <span id="rnXlsTxt"><a id="rnXlsLink" target="_blank" rel="noopener">Descargarlo con un clic</a> y soltarlo abajo.</span></p>
+      <p style="margin:10px 0 0"><b>2. Excel de revisión</b> <span id="rnXlsTxt" role="status" style="font-size:13px">Se lee solo al traer de Drive.</span> <span id="rnXlsMan" hidden style="font-size:13px"><a id="rnXlsLink" target="_blank" rel="noopener" style="color:var(--accent)">Descárgalo aquí</a> y suéltalo abajo.</span></p>
       <p id="rnDrvMsg" class="sub" role="status" style="font-size:12px;margin:8px 0 0"></p>
     </div>
-    <label class="bulkdrop" id="rnDrop"><span class="bd-txt"><b>Suelta aquí el Excel de revisión</b><span>También puedes soltar reportes UA y Titulares a mano. Se ordenan solos por sector y fecha.</span></span><input id="rnFiles" type="file" accept=".xlsx" multiple></label>
+    <label class="bulkdrop" id="rnDrop"><span class="bd-txt"><b>A mano (opcional)</b><span>Suelta aquí el Excel de revisión o reportes UA y Titulares. Se ordenan solos por sector y fecha.</span></span><input id="rnFiles" type="file" accept=".xlsx" multiple></label>
     <div id="rnMsg" class="bulkmsg" role="status"></div>
     <div id="rnErr" class="err" role="alert" style="white-space:pre-line" hidden></div>
     <div class="panel stats" id="rnStats"></div>
@@ -5011,6 +5011,10 @@ function rnUnidades(aoa){
   function g(r,k){return txt(r[C[k]]).trim();}
   return aoa.slice(1).map(function(r){return {crc:g(r,'crc').replace(/\D/g,''),tec:rnNorm(g(r,'tec')),mP:rnNorm(g(r,'mP')),mC:rnNorm(g(r,'mC')),corr:g(r,'corr'),obs:g(r,'obs')};}).filter(function(u){return u.crc.length===24;});
 }
+/* Lo mismo, desde los datos que publica el script Informe Rentas (v22): [crc, técnico, marca predio, marca contribuyente, predio, contribuyentes, qué movió] */
+function rnUnidadesApi(lista){
+  return (Array.isArray(lista)?lista:[]).map(function(a){return {crc:txt(a[0]).replace(/\D/g,''),tec:rnNorm(a[1]),mP:rnNorm(a[2]),mC:rnNorm(a[3]),corr:'',obs:'',codigos:{predio:rnCod(a[4]),contribs:(a[5]||[]).map(rnCod).filter(Boolean).sort()},mov:(a[6]||[]).map(String)};}).filter(function(u){return u.crc.length===24;});
+}
 /* Qué más dice la observación que movió. Solo cuenta con un verbo de cambio en el texto; "según partida…" a secas no declara nada. */
 var RN_GRUPOS=[
   {id:'partida',nombre:'partida',re:/PARTIDA/,campos:['Tipo de Partida Registral','Número de Partida Registral']},
@@ -5052,11 +5056,11 @@ function rnCruzar(units,rep){
     function cod(f){return f?rnLista(f[0]['Código Predial de Rentas']):[];}function con(f){return f?rnLista(f[0]['Código Contribuyente de Rentas']):[];}
     var pb=cod(fb),cb=con(fb);
     if(!fn){o.predio={e:'noesta',base:pb,nuevo:[],debe:null};o.contrib={e:'noesta',base:cb,nuevo:[],debe:null};o.estado='noesta';return o;}
-    var k=rnCorrecto(u.corr,u.mP,u.mC),pn=cod(fn),cn=con(fn);
+    var k=u.codigos||rnCorrecto(u.corr,u.mP,u.mC),pn=cod(fn),cn=con(fn);
     o.predio=Object.assign(rnJuzga(u.mP,pb,k.predio?[k.predio]:[],pn),{base:pb,nuevo:pn});
     o.contrib=Object.assign(rnJuzga(u.mC,cb,k.contribs,cn),{base:cb,nuevo:cn});
     [o.predio,o.contrib].forEach(function(x){if(x.nota)o.extra.push(x.nota);});
-    var A=fb?fb[0]:{},B=fn[0],mov=rnMovio(u.obs,o.smz),tb=busca(b.TIT,u.crc),tn=busca(n.TIT,u.crc),cambioTit=tb&&tn?!rnIgual(rnPersonas(tb),rnPersonas(tn)):null;
+    var A=fb?fb[0]:{},B=fn[0],mov=u.mov||rnMovio(u.obs,o.smz),tb=busca(b.TIT,u.crc),tn=busca(n.TIT,u.crc),cambioTit=tb&&tn?!rnIgual(rnPersonas(tb),rnPersonas(tn)):null;
     o.pend=[];
     mov.forEach(function(id){var g=RN_GRUPOS.filter(function(x){return x.id===id;})[0],cambio=id==='titular'?cambioTit:g.campos.some(function(c){return !eqVal(A[c],B[c]);});
       if(cambio===false)o.pend.push('dice que movió '+g.nombre+' y sigue igual');else if(cambio===null)o.pend.push('dice que movió '+g.nombre+': falta el reporte de Titulares para verlo');});
@@ -5157,17 +5161,26 @@ function rnMapa(rows){var m=new Map();rows.forEach(function(r){var k=txt(r['Cód
   z.addEventListener('drop',function(e){if(e.dataTransfer.files.length)cargar(e.dataTransfer.files);});
   /* Drive: misma URL, clave de lectura y caché que el Comparador. Carpeta reportes › DISTRITO › Sxx. */
   var EXCEL={COMAS:'1FFfW42o2MbWKJc181V0Wr4psTYyxhLVysD-rcOsYasQ',INDEPENDENCIA:'1NYkBzV1soP61mvLfuDWvA3w8pyaihmXJh9rNmTbByuw'},plan=[];
+  /* Lo marcado en el Excel, publicado por el script de Rentas (solo códigos y marcas). Si no responde o es una versión anterior, queda la carga a mano. */
+  var RN_API='https://script.google.com/macros/s/AKfycbzzkPVPsVrmwB7pQJtmR4lV6vLfhJQE2RDtLqaFhb-SswI4O3QubvvAz3Nynd0qNnqrJQ/exec?api=rentas';
+  async function traerExcel(){
+    var dist=$('rnDist').value,t=$('rnXlsTxt');t.textContent='Leyendo…';$('rnXlsMan').hidden=true;
+    try{var res=await fetch(RN_API,{cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(60000)}),d=await res.json(),D=d.ok&&d.distritos&&d.distritos[dist],u=rnUnidadesApi(D&&D.revision);
+      if(!u.length)throw new Error('el script de Rentas todavía no publica lo marcado (hace falta la v22 y Actualizar avance)');
+      RN.units=u;RN.excel='en línea, actualizado '+txt(D.publicado);t.textContent='✓ Leído en línea · '+u.length+' unidades · actualizado '+txt(D.publicado);
+    }catch(e){RN.units=null;RN.excel='';t.textContent='No se pudo leer en línea: '+(e&&e.name==='TimeoutError'?'tardó demasiado':e&&e.message||e)+'.';$('rnXlsMan').hidden=false;}
+  }
   function enlace(){$('rnXlsLink').href='https://docs.google.com/spreadsheets/d/'+EXCEL[$('rnDist').value]+'/export?format=xlsx';}
   function marcas(){return Array.from($('rnSecs').querySelectorAll('input:checked')).map(function(x){return x.value;});}
   async function conDrive(fn){if(RN.busy)return;RN.busy=true;$('rnErr').hidden=true;['rnDrv','rnGo','rnDist'].forEach(function(i){$(i).disabled=true;});
     try{await fn();}catch(e){$('rnDrvMsg').textContent='';$('rnErr').textContent=e.message;$('rnErr').hidden=false;}finally{RN.busy=false;['rnDrv','rnGo','rnDist'].forEach(function(i){$(i).disabled=false;});}}
-  $('rnDist').addEventListener('change',function(){enlace();plan=[];$('rnPlan').hidden=true;$('rnDrvMsg').textContent='';});enlace();
+  $('rnDist').addEventListener('change',function(){enlace();plan=[];RN.units=null;RN.excel='';RN.arch=[];$('rnXlsTxt').textContent='Se lee solo al traer de Drive.';$('rnPlan').hidden=true;$('rnDrvMsg').textContent='';calcular();});enlace();
   $('rnDrv').addEventListener('click',function(){conDrive(async function(){
     var msg=$('rnDrvMsg'),dist=$('rnDist').value;msg.textContent='Buscando la carpeta '+dist+' en Drive…';
     var d=(await drvConReintento(function(){return drvList('reportes');})).filter(function(x){return x.folder&&rnNorm(x.name)===dist;});if(d.length!==1)throw new Error('No se encontró la carpeta '+dist+' entre los reportes de Drive.');
     var carpetas=(await drvConReintento(function(){return drvList('reportes',d[0].id);})).filter(function(x){return x.folder&&/^S\d{2}$/i.test(x.name);}),n=0;
     var files=(await drvPool(carpetas,async function(c){var l=await drvConReintento(function(){return drvList('reportes',c.id);});msg.textContent='Revisando sectores: '+(++n)+' de '+carpetas.length;return l.filter(drvExcel);})).flat();
-    plan=rnPlan(files);var listos=plan.filter(function(x){return x.base&&x.nuevo;});
+    await traerExcel();plan=rnPlan(files);var listos=plan.filter(function(x){return x.base&&x.nuevo;});
     $('rnSecs').innerHTML=plan.map(function(x){var ok=x.base&&x.nuevo;return '<label><input type="checkbox" value="'+x.sector+'"'+(ok?' checked':' disabled')+'> '+x.sector+' · '+(ok?dia(x.base).slice(0,5)+' → '+dia(x.nuevo).slice(0,5)+(x.falta.length?' ⚠ falta '+esc(x.falta.map(function(f){return f.split(' ')[0]+' del '+dia(f.split(' ')[1]).slice(0,5);}).join(', ')):''):x.base?'todavía sin reporte nuevo':'sin base')+'</label>';}).join('');
     $('rnPlan').hidden=false;msg.textContent=listos.length?listos.length+' sectores ya tienen reporte nuevo.':'Ningún sector tiene todavía un reporte bajado desde el '+dia(RN_INICIO)+'.';
   });});
@@ -5175,10 +5188,10 @@ function rnMapa(rows){var m=new Map();rows.forEach(function(r){var k=txt(r['Cód
   $('rnNone').addEventListener('click',function(){$('rnSecs').querySelectorAll('input').forEach(function(x){x.checked=false;});});
   $('rnGo').addEventListener('click',function(){conDrive(async function(){
     var m=marcas(),l=[],n=0,err=[];if(!m.length)throw new Error('Marca al menos un sector.');
-    RN.arch=RN.arch.filter(function(a){return m.indexOf(a.sector)<0;});
+    RN.arch=RN.arch.filter(function(a){return m.indexOf(a.sector)<0;});if(!RN.units||/^en línea/.test(RN.excel)){var antes=RN.units,ex=RN.excel;await traerExcel();if(!RN.units&&antes){RN.units=antes;RN.excel=ex;}}
     plan.filter(function(x){return m.indexOf(x.sector)>=0;}).forEach(function(x){l=l.concat(x.files);});
     var r=await drvPoolParcial(l,async function(x){var f=await drvConReintento(function(){return drvFile(x);});await leer(f);$('rnDrvMsg').textContent='Bajando de Drive: '+(++n)+' de '+l.length;},2);
-    r.fallos.forEach(function(f){err.push(f.item.name+': '+f.error);});$('rnDrvMsg').textContent='✓ '+n+' reportes cargados de Drive.'+(RN.units?'':' Falta el Excel de revisión.');
+    r.fallos.forEach(function(f){err.push(f.item.name+': '+f.error);});$('rnDrvMsg').textContent='✓ '+n+' reportes cargados de Drive.'+(RN.units?'':' Falta el Excel de revisión: descárgalo con el enlace y suéltalo.');
     if(err.length){$('rnErr').textContent='No se pudieron cargar:\n'+err.join('\n');$('rnErr').hidden=false;}calcular();
   });});
   $('rnClear').addEventListener('click',function(){RN.units=null;RN.arch=[];RN.res=[];$('rnErr').hidden=true;calcular();});
