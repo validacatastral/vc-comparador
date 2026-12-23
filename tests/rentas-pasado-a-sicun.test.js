@@ -4,7 +4,7 @@ const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),asse
 const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
 function cut(a,b){const i=html.indexOf(a),j=html.indexOf(b,i);assert(i>=0&&j>i,'no se halló: '+a);return html.slice(i,j);}
 const T=vm.runInNewContext('var opts={normalize:true,tolerance:true};'+cut('function stripAccents','\n')+cut('function txt(v){','function normKey')+'\n'+cut('function c2norm','\n')+'\n'+cut('function c2campo','\n')+'\n'+cut('function c2up','\n')+'\n'+cut('function c2titularReglas','\n}\n')+'\n}\n'+cut('/* ===== RENTAS (inicio)','/* ===== RENTAS (fin')+
- '({rnCod,rnLista,rnCorrecto,rnUnidades,rnUnidadesApi,rnMovio,rnRepartir,rnFechas,rnPlan,rnNombre,rnMapa,rnCruzar})');
+ '({rnCod,rnLista,rnCorrecto,rnUnidades,rnUnidadesApi,rnMovio,rnRepartir,rnFechas,rnPlan,rnNombre,rnMapa,rnCruzar,rnJuzgaTitular})');
 const j=x=>JSON.parse(JSON.stringify(x));
 assert.equal(T.rnCod('0000000000000000000040134'),'40134');assert.equal(T.rnCod('SM0000417945'),'SM417945');
 assert.deepEqual(j(T.rnLista(', 000000211743, 000000000099')),['211743','99']);
@@ -39,10 +39,11 @@ const casos=[ // [n, marca predio, marca contrib, correcto, obs, base, nuevo, es
  [9,'ACTUALIZAR CÓDIGO','ACTUALIZAR CÓDIGO','300','',['0100','5'],['0300','5'],'codigo'],
  [10,'','','','',['0100','5'],['0100','5'],'nomarcado'],
  [11,'CONFORME','CONFORME','','SE AGREGA NUMERO DE PARTIDA',['0100','5',sin],['0100','5',{'Número de Partida Registral':''}],'partida'],
- [12,'CONFORME','CONFORME','','SE CORRIGE TIPO DE DOCUMENTO',['0100','5'],['0100','5'],'revisar'],
+ [12,'CONFORME','CONFORME','','SE CORRIGE TIPO DE DOCUMENTO',['0100','5'],['0100','5'],'igual'],   // quedó completo
+ [17,'CONFORME','CONFORME','','SE CORRIGE CONDICION DEL TITULAR',['0100','5'],['0100','5'],'revisar'],
  [13,'CONFORME','CONFORME','','',['0100','5',sin],['0100','5',sin],'igual'],   // partida incompleta, pero nadie la observó
  [14,'CONFORME','DISTINTO TITULAR','','',['0100','5'],['0100','5'],'igual'],
- [15,'CONFORME','INCOMPLETO','','',['0100','5'],['0100','5'],'revisar'],
+ [15,'CONFORME','INCOMPLETO','','',['0100','5'],['0100','5'],'igual'],
  [16,'CONFORME','CONFORME','','',['0100','5'],null,'noesta']];
 const units=T.rnUnidades([[K,'REVISADO POR','PREDIO','CONTRIBUYENTE','CÓDIGO CORRECTO\n(P: predio · C: contrib.)','OBSERVACIONES']].concat(casos.map(c=>[crc(c[0]),'ANA',c[1],c[2],c[3],c[4]])));
 assert.equal(units.length,casos.length);
@@ -51,6 +52,25 @@ assert.deepEqual(j(T.rnNombre('rep_UA_15011004_261201 (1).xlsx')),{tipo:'UA',sec
 const rep=T.rnRepartir([{tipo:'UA',sector:'15011004',dia:'261223',mapa:lado(6)},{tipo:'UA',sector:'15011004',dia:'261201',mapa:lado(5)}]);
 assert.equal(rep['15011004'].diaBase,'261201');assert.equal(rep['15011004'].diaNuevo,'261223');
 const r=T.rnCruzar(units,rep);casos.forEach((c,i)=>assert.equal(r[i].estado,c[7],'caso '+c[0]+': '+JSON.stringify(r[i])));
+// Directriz de contribuyentes
+const J=(m,b,n,t,c)=>T.rnJuzgaTitular(m,b,n,t,c).e,D='DISTINTO TITULAR',I='INCOMPLETO';
+assert.equal(J(D,['5'],['7'],['7'],true),'pasado');assert.equal(J(D,['5'],['8'],['7'],true),'otro');
+assert.equal(J(D,['5'],['5'],['7'],false),'igual');assert.equal(J(D,['5'],['5'],['7'],true),'revisar');
+assert.equal(J(D,['5'],[],[],true),'pasado');assert.equal(J(D,['5'],[],[],false),'revisar');
+assert.equal(J(D,['5'],['7'],[],true),'pasado');assert.equal(J(D,['5'],['7'],null,true),'revisar');   // sin datos de Rentas no se da por bueno
+assert.equal(J(I,['5'],['5'],['5'],false),'igual');assert.equal(J(I,['5'],['5'],['5','6'],false),'revisar');assert.equal(J(D,['5'],['5'],['5'],true),'igual');assert.equal(J(I,['5'],['5','6'],['5'],false),'marca');assert.equal(J(I,['5'],[],[],true),'marca');
+// Escribió solo el que agregó: vale si el que queda es titular en Rentas; si no, quedó distinto
+const agrega=t=>T.rnCruzar(T.rnUnidadesApi([[crc(1),'ANA','CONFORME','CORREGIR CÓDIGO','',['9'],[],t]]),T.rnRepartir([{tipo:'UA',sector:'15011004',dia:'261201',mapa:T.rnMapa([fila(1,'0100','5')])},{tipo:'UA',sector:'15011004',dia:'261223',mapa:T.rnMapa([fila(1,'0100','5, 9')])}]))[0].estado;
+assert.equal(agrega(['5']),'marca');assert.equal(agrega(['9']),'distinto');
+// REVISADO SICUN: quita un aviso, nunca un código sin pasar, y vence si SICUN cambia después
+const vis=(v,mC,tit,cods)=>T.rnCruzar(T.rnUnidadesApi([[crc(1),'ANA','CONFORME',mC,'',mC==='CORREGIR CÓDIGO'?['9']:[],[],tit,v]]),T.rnRepartir(Object.keys(cods).map(d=>({tipo:'UA',sector:'15011004',dia:d,mapa:T.rnMapa([fila(1,'0100',cods[d])])}))))[0].estado;
+const v23=['261223','h'],I2=['5','6'];
+assert.equal(vis(0,'INCOMPLETO',I2,{261201:'5',261223:'5'}),'revisar');assert.equal(vis(1,'INCOMPLETO',I2,{261201:'5',261223:'5'}),'revisar');
+assert.equal(vis(v23,'INCOMPLETO',I2,{261201:'5',261223:'5'}),'visto');assert.equal(vis(v23,'INCOMPLETO',I2,{261201:'5',261223:'5',261226:'5'}),'visto');
+assert.equal(vis(v23,'INCOMPLETO',I2,{261201:'5',261223:'5',261226:'7'}),'revisar');assert.equal(vis(v23,'INCOMPLETO',I2,{261201:'5',261226:'5'}),'revisar');
+assert.equal(vis(v23,'CORREGIR CÓDIGO',['9'],{261201:'5',261223:'5'}),'falta');assert.equal(vis(v23,'CORREGIR CÓDIGO',['9'],{261201:'5',261223:'8'}),'distinto');
+{const n=d=>['UA','TIT'].map(t=>({name:'rep_'+t+'_15011004_'+d+'.xlsx'})),fs2=['261201','261223','261226'].flatMap(n),u=T.rnUnidadesApi([[crc(1),'ANA','','','',[],[],[],v23]]);
+assert.equal(T.rnPlan(fs2)[0].files.length,4);assert.deepEqual(j(T.rnPlan(fs2,u)[0].files.map(f=>f.name)).filter(f=>/261223/.test(f)),['rep_UA_15011004_261223.xlsx']);}
 // Sin reporte nuevo no se acusa nada
 assert.equal(T.rnCruzar(units,T.rnRepartir([{tipo:'UA',sector:'15011004',dia:'261201',mapa:lado(5)}]))[1].estado,'sinreporte');
 // Lo que publica el script de Rentas da el mismo resultado que el Excel
