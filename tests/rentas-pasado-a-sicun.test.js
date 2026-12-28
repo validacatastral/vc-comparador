@@ -55,21 +55,29 @@ assert.equal(rep['15011004'].diaBase,'261201');assert.equal(rep['15011004'].diaN
 const r=T.rnCruzar(units,rep);casos.forEach((c,i)=>assert.equal(r[i].estado,c[7],'caso '+c[0]+': '+JSON.stringify(r[i])));
 // Directriz de contribuyentes
 const J=(m,b,n,t,c)=>T.rnJuzgaTitular(m,b,n,t,c).e,D='DISTINTO TITULAR',I='INCOMPLETO';
-assert.equal(J(D,['5'],['7'],['7'],true),'pasado');assert.equal(J(D,['5'],['8'],['7'],true),'otro');
+assert.equal(J(D,['5'],['7'],['7'],true),'pasado');assert.equal(J(D,['5'],['8'],['7'],true),'pasado');assert.equal(J(D,['5'],['8'],['7'],false),'revisar');   // el predio en Rentas puede seguir a nombre del dueño anterior
 assert.equal(J(D,['5'],['5'],['7'],false),'igual');assert.equal(J(D,['5'],['5'],['7'],true),'revisar');
 assert.equal(J(D,['5'],[],[],true),'pasado');assert.equal(J(D,['5'],[],[],false),'revisar');
-assert.equal(J(D,['5'],['7'],[],true),'pasado');assert.equal(J(D,['5'],['7'],null,true),'revisar');   // sin datos de Rentas no se da por bueno
-assert.equal(J(I,['5'],['5'],['5'],false),'igual');assert.equal(J(I,['5'],['5'],['5','6'],false),'revisar');assert.equal(J(D,['5'],['5'],['5'],true),'igual');assert.equal(J(I,['5'],['5','6'],['5'],false),'marca');assert.equal(J(I,['5'],[],[],true),'marca');
+assert.equal(J(D,['5'],['7'],[],true),'pasado');assert.equal(J(D,['5'],['7'],null,true),'pasado');assert.equal(J(D,['5'],['7'],null,null),'revisar');   // sin reporte de Titulares no se da por bueno
+assert.equal(J(I,['5'],['5'],['5'],false),'igual');assert.equal(J(I,['5'],['5'],['5','6'],false),'igual');assert.equal(J(I,['5'],['5'],['9'],false),'igual');assert.equal(J(I,['5','6'],['6'],['5'],false),'revisar');assert.equal(J(I,['5','6'],['6'],['5'],true),'marca');assert.equal(J(I,[],[],['5'],false),'marca');assert.equal(J(D,['5'],['5'],['5'],true),'igual');assert.equal(J(I,['5'],['5','6'],['5'],false),'marca');assert.equal(J(I,['5'],[],[],true),'marca');
 // Escribió solo el que agregó: vale si el que queda es titular en Rentas; si no, quedó distinto
 const agrega=t=>T.rnCruzar(T.rnUnidadesApi([[crc(1),'ANA','CONFORME','CORREGIR CÓDIGO','',['9'],[],t]]),T.rnRepartir([{tipo:'UA',sector:'15011004',dia:'261201',mapa:T.rnMapa([fila(1,'0100','5')])},{tipo:'UA',sector:'15011004',dia:'261223',mapa:T.rnMapa([fila(1,'0100','5, 9')])}]))[0].estado;
-assert.equal(agrega(['5']),'marca');assert.equal(agrega(['9']),'distinto');
+assert.equal(agrega(['5']),'marca');assert.equal(agrega(['9']),'revisar');
 // REVISADO SICUN: quita un aviso, nunca un código sin pasar, y vence si SICUN cambia después
 const vis=(v,mC,tit,cods)=>T.rnCruzar(T.rnUnidadesApi([[crc(1),'ANA','CONFORME',mC,'',mC==='CORREGIR CÓDIGO'?['9']:[],[],tit,v]]),T.rnRepartir(Object.keys(cods).map(d=>({tipo:'UA',sector:'15011004',dia:d,mapa:T.rnMapa([fila(1,'0100',cods[d])])}))))[0].estado;
-const v23=['261223','h'],I2=['5','6'];
-assert.equal(vis(0,'INCOMPLETO',I2,{261201:'5',261223:'5'}),'revisar');assert.equal(vis(1,'INCOMPLETO',I2,{261201:'5',261223:'5'}),'revisar');
-assert.equal(vis(v23,'INCOMPLETO',I2,{261201:'5',261223:'5'}),'visto');assert.equal(vis(v23,'INCOMPLETO',I2,{261201:'5',261223:'5',261226:'5'}),'visto');
-assert.equal(vis(v23,'INCOMPLETO',I2,{261201:'5',261223:'5',261226:'7'}),'revisar');assert.equal(vis(v23,'INCOMPLETO',I2,{261201:'5',261226:'5'}),'revisar');
+const v23=['261223','h'],I2=['7'],DT='DISTINTO TITULAR';
+assert.equal(vis(0,DT,I2,{261201:'5',261223:'6'}),'revisar');assert.equal(vis(1,DT,I2,{261201:'5',261223:'6'}),'revisar');
+assert.equal(vis(v23,DT,I2,{261201:'5',261223:'6'}),'visto');assert.equal(vis(v23,DT,I2,{261201:'5',261223:'6',261226:'6'}),'visto');
+assert.equal(vis(v23,DT,I2,{261201:'5',261223:'6',261226:'8'}),'revisar');assert.equal(vis(v23,DT,I2,{261201:'5',261226:'6'}),'revisar');
 assert.equal(vis(v23,'CORREGIR CÓDIGO',['9'],{261201:'5',261223:'5'}),'falta');assert.equal(vis(v23,'CORREGIR CÓDIGO',['9'],{261201:'5',261223:'8'}),'distinto');
+// El contribuyente va con la persona: con el reporte de Titulares
+{const per=(id,c)=>Object.assign({[K]:crc(1),'Nro. Documento Identidad':id},{'Código Contribuyente de Rentas':c}),cx=(mP,mC,cc,antes,ahora,ta,tn,nP)=>T.rnCruzar(T.rnUnidadesApi([[crc(1),'ANA',mP,mC,'',cc,[],['7']]]),T.rnRepartir([['261201','0100',antes,ta],['261223',nP===undefined?'0100':nP,ahora,tn]].flatMap(x=>[{tipo:'UA',sector:'15011004',dia:x[0],mapa:T.rnMapa([fila(1,x[1],x[2])])},{tipo:'TIT',sector:'15011004',dia:x[0],mapa:T.rnMapa(x[3].map(p=>per(...p)))}])))[0];
+let x=cx('SIN CÓDIGO','SIN CÓDIGO',[],'5','5',[['1','5']],[['1','5']]);assert.equal(x.estado,'falta');assert.equal(x.contrib.e,'revisar');assert.match(x.extra.join(' '),/borra el predio 100\..*déjalo en SICUN y marca CONFORME/);
+x=cx('SIN CÓDIGO','SIN CÓDIGO',[],'5','5',[['1','5']],[['2','5']],'');assert.equal(x.estado,'falta');                              // cambió la persona: el código sí sobra
+x=cx('CONFORME','SIN CÓDIGO',[],'5','8',[['1','5']],[['2','8']]);assert.equal(x.estado,'revisar');assert.match(x.extra[0],/titular nuevo/);
+x=cx('CONFORME','ACTUALIZAR CÓDIGO',['6'],'5','5, 6',[['1','5']],[['1','5'],['2','6']]);assert.equal(x.estado,'marca');assert.match(x.extra[0],/lista completa: C: 5, 6/);
+x=cx('CONFORME','DISTINTO TITULAR',[],'5','5',[['1','5'],['2','']],[['1','5'],['3','']]);assert.equal(x.estado,'igual');           // cambió otro cotitular, no el del código
+x=cx('CONFORME','CONFORME',[],'5','5',[['1','5']],[['1','5']],'0200');assert.equal(x.estado,'sinmarca');assert.match(x.extra[0],/cambió de 100 a 200.*escribe P: 200/);}
 {const n=d=>['UA','TIT'].map(t=>({name:'rep_'+t+'_15011004_'+d+'.xlsx'})),fs2=['261201','261223','261226'].flatMap(n),u=T.rnUnidadesApi([[crc(1),'ANA','','','',[],[],[],v23]]);
 assert.equal(T.rnPlan(fs2)[0].files.length,4);assert.deepEqual(j(T.rnPlan(fs2,u)[0].files.map(f=>f.name)).filter(f=>/261223/.test(f)),['rep_UA_15011004_261223.xlsx']);}
 // Mismo reporte bajado dos veces el mismo día: el más reciente, venga en el orden que venga

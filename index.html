@@ -510,8 +510,8 @@ input, select, textarea, button {max-width:100%;}
       <form id="rnPubForm" style="margin:0"><input type="text" name="username" autocomplete="username" value="Rentas" readonly hidden><label>Clave de Rentas <input id="rnClave" name="rn-clave" type="password" autocomplete="new-password"></label> <label><input id="rnRec" type="checkbox"> Recordar en este equipo</label> <button type="button" class="rbtn" id="rnEnviar" disabled>Publicar a todos</button> <label id="rnSoloLbl" hidden><input id="rnSolo" type="checkbox"> Quitar a los demás de estos sectores</label> <span id="rnPubMsg" role="status"></span></form></details>
     <details class="panel" style="padding:10px 18px;margin-top:12px;font-size:13px;line-height:1.6"><summary style="cursor:pointer"><b>¿Cómo leer esta tabla?</b></summary>
       <p style="margin:8px 0 0"><b>SICUN antes:</b> el código que tenía la unidad en el reporte de SICUN del 01/12/2026, antes de la revisión.</p>
-      <p style="margin:4px 0 0"><b>Debe quedar:</b> lo que el técnico marcó en el Excel de revisión. Debajo dice qué marcó y, si toca, a quién da Rentas ese predio.</p>
-      <p style="margin:4px 0 0"><b>SICUN ahora:</b> el código en el último reporte bajado de SICUN. <span style="color:var(--green)">Verde</span>: ya se pasó. <span style="color:var(--red)">Rojo</span>: hay que corregirlo. Negro: no cambió, o hay que comprobarlo.</p>
+      <p style="margin:4px 0 0"><b>Debe quedar:</b> lo que el técnico marcó en el Excel de revisión. Debajo dice qué marcó y, si toca, a nombre de quién está ese predio en Rentas. Que en Rentas figure otro dueño no es error: el predio va con el lote y el contribuyente con la persona que está en SICUN.</p>
+      <p style="margin:4px 0 0"><b>SICUN ahora:</b> el código en el último reporte bajado de SICUN. <span style="color:var(--green)">Verde</span>: ya se pasó. <span style="color:var(--red)">Rojo</span>: hay que corregirlo. Negro: no cambió, o hay que confirmarlo.</p>
       <p style="margin:4px 0 0"><b>Marca por precisar:</b> SICUN está bien; solo la opción del desplegable no es la exacta. No es error de SICUN.</p>
       <p style="margin:4px 0 0"><b>Revisado a mano:</b> el técnico marcó REVISADO SICUN y escribió el sustento en su Excel. Vuelve a salir si después cambia en SICUN.</p>
       <p style="margin:4px 0 0"><b>(vacío):</b> sin código. <b>—</b>: esa marca no pide un código exacto.</p></details>
@@ -5045,11 +5045,11 @@ function rnUnidadesApi(lista){
 }
 /* Qué más dice la observación que movió. Solo cuenta con un verbo de cambio en el texto; "según partida…" a secas no declara nada. */
 var RN_GRUPOS=[
-  {id:'partida',nombre:'partida',re:/PARTIDA/,campos:['Tipo de Partida Registral','Número de Partida Registral']},
-  {id:'documento',nombre:'tipo de documento',re:/TIPO DE DOCUMENTO|ESCRITURA/,campos:['Tipo de Documento']},
-  {id:'condicion',nombre:'condición del titular',re:/CONDICION/,campos:['Condición del Titular']},
-  {id:'forma',nombre:'forma de adquisición',re:/ADQUISICION/,campos:['Forma de Adquisición']},
-  {id:'titular',nombre:'titular',re:/TITULAR(?!IDAD)|PROPIETARIO/,campos:[]}
+  {id:'partida',nombre:'partida',art:'la partida',re:/PARTIDA/,campos:['Tipo de Partida Registral','Número de Partida Registral']},
+  {id:'documento',nombre:'tipo de documento',art:'el tipo de documento',re:/TIPO DE DOCUMENTO|ESCRITURA/,campos:['Tipo de Documento']},
+  {id:'condicion',nombre:'condición del titular',art:'la condición del titular',re:/CONDICION/,campos:['Condición del Titular']},
+  {id:'forma',nombre:'forma de adquisición',art:'la forma de adquisición',re:/ADQUISICION/,campos:['Forma de Adquisición']},
+  {id:'titular',nombre:'titular',art:'el titular',re:/TITULAR(?!IDAD)|PROPIETARIO/,campos:[]}
 ];
 var RN_VERBO=/\b(?:CORR(?:IG|IJ|EG|ECCI)\w*|ACTUALI\w*|AGREG\w*|MODIF\w*|CAMBI\w*|CARGA\w*|TRASLAD\w*|ELIMIN\w*|RETIR\w*|QUIT\w*|COLOC\w*|CONSIGN\w*)/;
 /* Una oración que habla de otra unidad (otro Sec-Mz-Lt) no declara nada de esta. */
@@ -5061,7 +5061,7 @@ function rnMovio(obs,smz){
     return activo;},false);
   return out;
 }
-var RN_EST={pasado:'Pasado',falta:'Falta pasar',distinto:'Quedó distinto',sinmarca:'Cambió sin estar marcado',igual:'Sin cambio (correcto)',otro:'Código de otro titular',codigo:'Falta el código en el Excel',revisar:'Revisar',marca:'Bien, marca por precisar',visto:'Revisado a mano',nomarcado:'Sin marcar en el Excel',noesta:'No está en el reporte nuevo',sinreporte:'Sin reporte nuevo'};
+var RN_EST={pasado:'Pasado',falta:'Falta pasar a SICUN',distinto:'SICUN quedó con otro código',sinmarca:'Cambió en SICUN y el Excel no lo dice',igual:'Sin cambio (correcto)',otro:'Código de otro titular',codigo:'Falta escribir el código en el Excel',revisar:'Confirmar',marca:'SICUN bien; ajustar la marca del Excel',visto:'Revisado a mano',nomarcado:'Sin marcar en el Excel',noesta:'No está en el reporte nuevo',sinreporte:'Sin reporte nuevo'};
 /* Un código (predio) o una lista (contribuyentes): base → lo marcado → cómo quedó. DISTINTO TITULAR e INCOMPLETO van en rnJuzgaTitular. */
 function rnJuzga(marca,base,correcto,nuevo){
   if(!marca)return {e:'nomarcado',debe:null};
@@ -5070,18 +5070,33 @@ function rnJuzga(marca,base,correcto,nuevo){
   if(!correcto.length)return {e:'codigo',debe:null};
   return {e:rnIgual(correcto,nuevo)?'pasado':rnIgual(base,nuevo)?'falta':'distinto',debe:correcto};
 }
-/* Directriz de contribuyentes (GUÍA OBSERVACIONES, 23/12/2026). Manda cómo quedó SICUN, no la palabra:
-   · DISTINTO TITULAR: Rentas tiene el predio a nombre de otro. Si se cambió el código, debe ser el del titular de Rentas; vacío vale si cambió el titular; sin cambios es solo el aviso.
-   · INCOMPLETO: a un cotitular le falta código. Si Rentas da el predio a alguien que SICUN no tiene, se avisa. Si además se cambió, agregó o quitó alguno, la marca exacta es ACTUALIZAR; si quedó vacío, SIN CÓDIGO.
+/* Directriz de contribuyentes (GUÍA OBSERVACIONES 23/12/2026, ajustada el 28/12/2026). El predio va con el lote y el contribuyente con la persona:
+   que Rentas tenga el predio a nombre de otro NO es error (dueño nuevo según partida). Manda cómo quedó SICUN, no la palabra:
+   · DISTINTO TITULAR: el código puede ser el del dueño nuevo, el del titular de Rentas o quedar vacío. Se pregunta si cambió la persona y no el código, o al revés.
+   · INCOMPLETO: a un cotitular le falta código. Solo se pregunta si se quitó el código de un titular de Rentas sin cambiar a las personas.
    tit: titulares que Rentas da al predio final (null = no se sabe). cambioTit: ¿cambiaron las personas en SICUN? (null = falta el reporte). */
 function rnJuzgaTitular(marca,base,nuevo,tit,cambioTit){
-  var igual=rnIgual(base,nuevo);
-  if(marca==='INCOMPLETO'&&tit&&tit.length&&tit.some(function(c){return nuevo.indexOf(c)<0;}))return {e:'revisar',debe:null,nota:'marcó INCOMPLETO y Rentas da ese predio a '+tit.filter(function(c){return nuevo.indexOf(c)<0;}).join(', ')+', que SICUN no tiene: ver si falta agregarlo'};
-  if(marca==='INCOMPLETO')return igual?{e:'igual',debe:null}:!nuevo.length?{e:'marca',debe:null,nota:'marcó INCOMPLETO y quedó vacío: la marca exacta es SIN CÓDIGO'}:{e:'marca',debe:null,nota:'marcó INCOMPLETO y cambió códigos: la marca exacta es ACTUALIZAR con la lista completa'};
-  if(igual)return cambioTit&&base.length&&!(tit||[]).some(function(c){return nuevo.indexOf(c)>=0;})?{e:'revisar',debe:null,nota:'cambió el titular y quedó el código del anterior'}:{e:'igual',debe:null};
-  if(!nuevo.length)return cambioTit===false?{e:'revisar',debe:null,nota:'se quitó el código y el titular sigue igual'}:{e:'pasado',debe:null};
-  if(tit&&tit.length)return nuevo.some(function(c){return tit.indexOf(c)>=0;})?{e:'pasado',debe:tit}:{e:'otro',debe:tit,nota:'el contribuyente no es el titular que Rentas da a ese predio'};
-  return cambioTit&&tit?{e:'pasado',debe:null}:{e:'revisar',debe:null,nota:'marcó DISTINTO TITULAR y el código cambió: comprobar'};
+  var igual=rnIgual(base,nuevo),B=base.join(', '),N=nuevo.join(', ');
+  if(marca==='INCOMPLETO'){
+    var quitado=base.filter(function(c){return nuevo.indexOf(c)<0&&(tit||[]).indexOf(c)>=0;}).join(', ');
+    if(quitado&&!cambioTit)return {e:'revisar',debe:null,nota:'En SICUN se quitó el contribuyente '+quitado+', que en Rentas es titular de ese predio. Si esa persona sigue como titular, vuelve a poner su código.'};
+    if(!nuevo.length)return {e:'marca',debe:null,nota:'SICUN no tiene ningún código de contribuyente: en tu Excel marca SIN CÓDIGO en CONTRIBUYENTE, no INCOMPLETO.'};
+    return igual?{e:'igual',debe:null}:{e:'marca',debe:null,nota:'Los códigos de contribuyente cambiaron en SICUN: en tu Excel marca ACTUALIZAR CÓDIGO en CONTRIBUYENTE y escribe C: '+N+' (comprueba que cada código sea de su titular).'};}
+  if(igual)return cambioTit&&base.length&&!(tit||[]).some(function(c){return nuevo.indexOf(c)>=0;})?{e:'revisar',debe:null,nota:'En SICUN cambió el titular, pero quedó el contribuyente '+N+', que era del anterior. Si el titular nuevo tiene código en Rentas, ponlo. Si no tiene, déjalo vacío.'}:{e:'igual',debe:null};
+  if(!nuevo.length)return cambioTit===false?{e:'revisar',debe:null,nota:'En SICUN se borró el contribuyente '+B+', pero el titular sigue siendo el mismo. Si el código es suyo, vuelve a ponerlo. Si faltaba cambiar el titular, cámbialo.'}:{e:'pasado',debe:null};
+  if((tit||[]).some(function(c){return nuevo.indexOf(c)>=0;}))return {e:'pasado',debe:null};
+  return cambioTit?{e:'pasado',debe:null}:{e:'revisar',debe:null,nota:'El contribuyente cambió'+(B?' de '+B:'')+' a '+N+(cambioTit===false?', pero el titular sigue siendo el mismo':'')+'. Comprueba que '+N+' sea el código de la persona que está hoy en SICUN.'};
+}
+/* Qué hacer, dicho completo: dónde (SICUN o Excel), qué código y cuál es la alternativa. predioNuevo: para dar el texto exacto de CÓDIGO CORRECTO. */
+function rnTexto(que,marca,x,predioNuevo){
+  if(x.nota)return x.nota;
+  var COL=que.toUpperCase(),B=x.base.join(', '),N=x.nuevo.join(', '),D=(x.debe||[]).join(', '),M=marca.replace('CODIGO','CÓDIGO'),L=que==='predio'?'P: ':'C: ';
+  if(x.e==='falta'||x.e==='distinto')return 'En SICUN: '+(!D?'borra el '+que+' '+N:!N?'pon el '+que+' '+D:'cambia el '+que+' '+N+' por '+D)+'.';
+  if(x.e==='sinmarca')return 'Tu Excel dice '+M+' en '+COL+', pero en SICUN '+(!N?'se borró el código '+B:!B?'se puso el código '+N:'cambió de '+B+' a '+N)+'. Si el cambio está bien, en tu Excel marca '+(N?'ACTUALIZAR CÓDIGO y escribe '+L+N:'SIN CÓDIGO')+'. Si no, '+(B?'vuelve a poner '+B+' en SICUN':'bórralo en SICUN')+'.';
+  if(x.e==='codigo')return rnIgual(x.base,x.nuevo)?'Marcaste '+M+' en '+COL+' sin escribir el código, y SICUN sigue '+(N?'con '+N:'vacío')+'. '+(que==='predio'?'Si está bien, marca '+(N?'CONFORME':'SIN CÓDIGO')+'.':N?'Si '+N+' es del titular que está en SICUN, marca CONFORME (o DISTINTO TITULAR si en Rentas el predio está a nombre de otra persona).':'Si el titular no tiene código en Rentas, marca SIN CÓDIGO.')+' Si debía cambiar, escribe el código en CÓDIGO CORRECTO y pásalo a SICUN.'
+    :'SICUN quedó '+(N?'con '+N:'vacío')+', pero no lo escribiste en tu Excel. Si está bien, '+(N?'pon en CÓDIGO CORRECTO: '+(que==='contribuyente'&&predioNuevo?'P: '+predioNuevo+' ':'')+L+N:'marca SIN CÓDIGO')+'.';
+  if(x.e==='noesta')return que==='predio'?'La unidad no salió en el último reporte de SICUN: comprueba su CRC.':'';
+  return '';
 }
 /* De dónde sale «Debe quedar» y cómo se lee «SICUN ahora», en palabras. x: predio o contrib de rnCruzar. */
 function rnPorque(marca,x,que,tit){
@@ -5090,16 +5105,19 @@ function rnPorque(marca,x,que,tit){
   if(marca==='CONFORME')return 'marcó CONFORME: queda igual que antes';
   if(marca==='CODIGO COMPARTIDO')return 'marcó CÓDIGO COMPARTIDO: queda igual que antes';
   if(marca==='SIN CODIGO')return 'marcó SIN CÓDIGO: debe quedar vacío';
-  var r=que==='contrib'?(tit&&tit.length?'Rentas da el predio a '+tit.join(', '):tit?'el predio no tiene titular en Rentas':''):'';
+  var r=que==='contrib'?(tit&&tit.length?'en Rentas el predio está a nombre de '+tit.join(', ')+' (puede ser el dueño anterior)':tit?'el predio no tiene titular en Rentas':''):'';
   if(marca==='DISTINTO TITULAR')return 'marcó DISTINTO TITULAR'+(r?': '+r:'');
   if(marca==='INCOMPLETO')return 'marcó INCOMPLETO: a un cotitular le falta código'+(r?'; '+r:'');
   return x.debe?'marcó '+marca.replace('CODIGO','CÓDIGO')+': lo que escribió en CÓDIGO CORRECTO':'marcó '+marca.replace('CODIGO','CÓDIGO')+', pero no escribió el código';
 }
 function rnComo(x){
-  return {pasado:'✓ ya se pasó',igual:'✓ sin cambio, correcto',marca:'✓ bien; precisar la marca',falta:'✗ sigue el de antes',distinto:'✗ no es el que marcó',otro:'✗ no es el titular en Rentas',sinmarca:'✗ cambió y no estaba marcado',codigo:'no se puede comprobar',revisar:'? comprobar',nomarcado:'',noesta:'✗ no está en el reporte nuevo'}[x.e]||'';
+  return {pasado:'✓ ya se pasó',igual:'✓ sin cambio, correcto',marca:'✓ está bien en SICUN',falta:'✗ sigue el de antes',distinto:'✗ no es el que marcó',otro:'? confirmar',sinmarca:'✗ no coincide con el Excel',codigo:rnIgual(x.base||[],x.nuevo||[])?'sin cambio':'cambió; falta en el Excel',revisar:'? confirmar',nomarcado:'',noesta:'✗ no está en el reporte nuevo'}[x.e]||'';
 }
-function rnPersonas(filas){return (filas||[]).map(function(r){return rnNorm(r['Nro. Documento Identidad']).replace(/^0+/,'')||rnNorm(r['RUC'])||rnNorm([r['Apellido Paterno'],r['Apellido Materno'],r['Nombres'],r['Razón Social']].join(' '));}).filter(Boolean).sort();}
-var RN_PARTIDA={R2:'escritura pública o partida con datos incompletos',R2P:'dice poseedor y tiene escritura pública',R3A:'código de predio de la partida mal escrito',R3B:'partida electrónica mal escrita',R3C:'número de ficha mal escrito',R3F:'ficha con 8 dígitos'};
+function rnPersona(r){return rnNorm(r['Nro. Documento Identidad']).replace(/^0+/,'')||rnNorm(r['RUC'])||rnNorm([r['Apellido Paterno'],r['Apellido Materno'],r['Nombres'],r['Razón Social']].join(' '));}
+function rnPersonas(filas){return (filas||[]).map(rnPersona).filter(Boolean).sort();}
+/* ¿El código lo tenía una persona que sigue siendo titular con ese mismo código? */
+function rnSigue(tb,tn,c){function con(f){return (f||[]).filter(function(r){return rnLista(r['Código Contribuyente de Rentas']).indexOf(c)>=0;}).map(rnPersona);}var a=con(tb);return con(tn).some(function(p){return p&&a.indexOf(p)>=0;});}
+var RN_PARTIDA={R2:'escritura pública o partida con datos incompletos',R2P:'dice poseedor y tiene escritura pública',R3A:'un CÓDIGO DE PREDIO lleva P y 8 dígitos',R3B:'una PARTIDA ELECTRÓNICA lleva 8 dígitos',R3C:'número de ficha mal escrito',R3F:'ficha con 8 dígitos'};
 /* units: rnUnidades · rep: {SS:{base:{UA:Map,TIT:Map},nuevo:{UA:Map,TIT:Map}}}; cada Map: crc → [filas] */
 function rnCruzar(units,rep){
   function busca(m,crc){if(!m)return null;return m.get(crc)||m.get('~'+crc.slice(0,23))||null;}
@@ -5113,20 +5131,26 @@ function rnCruzar(units,rep){
     var k=u.codigos||rnCorrecto(u.corr,u.mP,u.mC),pn=cod(fn),cn=con(fn);
     var A=fb?fb[0]:{},B=fn[0],mov=u.mov||rnMovio(u.obs,o.smz),tb=busca(b.TIT,u.crc),tn=busca(n.TIT,u.crc),cambioTit=tb&&tn?!rnIgual(rnPersonas(tb),rnPersonas(tn)):null,tit=u.tit?(u.mP==='SIN CODIGO'?[]:u.tit):null; /* sin predio en Rentas no hay titular que comparar */
     o.predio=Object.assign(rnJuzga(u.mP,pb,k.predio?[k.predio]:[],pn),{base:pb,nuevo:pn});
-    var jc=u.mC==='DISTINTO TITULAR'||u.mC==='INCOMPLETO'?rnJuzgaTitular(u.mC,cb,cn,tit,cambioTit):rnJuzga(u.mC,cb,k.contribs,cn);
-    /* Escribió solo el código que agregó: los que ya estaban siguen y son titulares en Rentas */
-    if(jc.e==='distinto'&&k.contribs.length&&k.contribs.every(function(c){return cn.indexOf(c)>=0;})&&tit){var demas=cn.filter(function(c){return k.contribs.indexOf(c)<0;});
-      if(demas.length&&demas.every(function(c){return cb.indexOf(c)>=0&&tit.indexOf(c)>=0;}))jc={e:'marca',debe:k.contribs,nota:'en CÓDIGO CORRECTO va la lista completa: '+cn.join(', ')};}
+    var suyos=tb&&tn&&cn.length>0&&cn.every(function(c){return rnSigue(tb,tn,c);});
+    var jc=u.mC==='DISTINTO TITULAR'||u.mC==='INCOMPLETO'?rnJuzgaTitular(u.mC,cb,cn,tit,suyos&&rnIgual(cb,cn)?false:cambioTit):rnJuzga(u.mC,cb,k.contribs,cn);
+    /* SIN CÓDIGO, pero el código sigue y la persona también: el contribuyente va con la persona */
+    if(u.mC==='SIN CODIGO'&&jc.e==='falta'&&suyos)jc={e:'revisar',debe:null,nota:'Marcaste SIN CÓDIGO en CONTRIBUYENTE, pero el titular sigue siendo el mismo y tiene '+cn.join(', ')+'. Si en Rentas ese código es suyo, déjalo en SICUN y marca CONFORME. Si es de otra persona o no existe, bórralo en SICUN.'};
+    /* SIN CÓDIGO, pero entró un titular nuevo con su propio código */
+    if(u.mC==='SIN CODIGO'&&jc.e==='distinto'&&cambioTit)jc={e:'revisar',debe:null,nota:'Marcaste SIN CÓDIGO en CONTRIBUYENTE, pero en SICUN hay un titular nuevo con el código '+cn.join(', ')+'. Si en Rentas ese código es suyo, marca ACTUALIZAR CÓDIGO y escribe C: '+cn.join(', ')+'. Si no, bórralo en SICUN.'};
+    /* Escribió solo parte de la lista: si los otros códigos ya estaban y su titular sigue, falta solo completar el Excel; si no, se pregunta */
+    if((jc.e==='distinto'||jc.e==='falta')&&k.contribs.length&&k.contribs.every(function(c){return cn.indexOf(c)>=0;})){var demas=cn.filter(function(c){return k.contribs.indexOf(c)<0;});
+      if(jc.e==='distinto'&&demas.length&&demas.every(function(c){return cb.indexOf(c)>=0&&(rnSigue(tb,tn,c)||(tit||[]).indexOf(c)>=0);}))jc={e:'marca',debe:null,nota:'Los contribuyentes de SICUN están bien. En CÓDIGO CORRECTO escribe la lista completa: C: '+cn.join(', ')+'.'};
+      else if(demas.length)jc={e:'revisar',debe:null,nota:'En tu Excel escribiste solo el contribuyente '+k.contribs.join(', ')+', pero SICUN también tiene '+demas.join(', ')+'. Si es de otro titular, escribe en tu Excel la lista completa: C: '+cn.join(', ')+'. Si no, bórralo en SICUN.'};}
     o.contrib=Object.assign(jc,{base:cb,nuevo:cn});o.predio.porque=rnPorque(u.mP,o.predio,'predio');o.contrib.porque=rnPorque(u.mC,o.contrib,'contrib',tit);
-    [o.predio,o.contrib].forEach(function(x){if(x.nota)o.extra.push(x.nota);});
+    [['predio',u.mP,o.predio],['contribuyente',u.mC,o.contrib]].forEach(function(x){var t=rnTexto(x[0],x[1],x[2],pn.join(', '));if(t&&o.extra.indexOf(t)<0)o.extra.push(t);});
     o.pend=[];
     mov.forEach(function(id){var g=RN_GRUPOS.filter(function(x){return x.id===id;})[0],cambio=id==='titular'?cambioTit:g.campos.some(function(c){return !eqVal(A[c],B[c]);});
       if(cambio===false){if(id==='partida'||id==='documento'||(id==='titular'&&!rnIgual(cb,cn)))return; /* partida y documento se juzgan abajo, por cómo quedaron */
-        o.pend.push('dice que movió '+g.nombre+' y sigue igual');}
-     else if(cambio===null)o.pend.push('dice que movió '+g.nombre+': falta el reporte de Titulares para verlo');});
+        o.pend.push('Escribiste que cambiaste '+g.art+', pero en SICUN sigue igual que antes. Si faltaba, cámbialo. Si no había que cambiarlo, corrige tu observación.');}
+     else if(cambio===null)o.pend.push('Escribiste que cambiaste '+g.art+': falta el reporte de Titulares para comprobarlo.');});
     if(mov.indexOf('partida')>=0||mov.indexOf('documento')>=0){
       var f={};Object.keys(B).forEach(function(c){f[c2campo(c)]=txt(B[c]).replace(/\s+/g,' ').trim();});
-      c2titularReglas(f,u.crc).filter(function(r){return RN_PARTIDA[r];}).forEach(function(r){o.partida=true;o.pend.push('partida incompleta: '+RN_PARTIDA[r]);});}
+      c2titularReglas(f,u.crc).filter(function(r){return RN_PARTIDA[r];}).forEach(function(r){o.partida=true;o.pend.push(r==='R3B'&&/^P\d{8}$/.test(f.numerodepartidaregistral||'')?'La partida empieza con P: en SICUN, cambia el tipo de partida de PARTIDA ELECTRÓNICA a CÓDIGO DE PREDIO.':'En SICUN corrige los datos de la partida: '+RN_PARTIDA[r]+'.');});}
     var es=[o.predio.e,o.contrib.e];
     o.estado=['falta','distinto','otro','sinmarca','codigo','nomarcado'].filter(function(e){return es.indexOf(e)>=0;})[0]||(o.partida?'partida':o.pend.length||es.indexOf('revisar')>=0?'revisar':es.indexOf('marca')>=0?'marca':es.indexOf('pasado')>=0?'pasado':'igual');
     if(u.visto)rnVisto(o,u,S,fn,busca);
@@ -5137,12 +5161,12 @@ function rnCruzar(units,rep){
    y deja de valer si los códigos o la partida cambiaron en SICUN después de la revisión. */
 var RN_VISTO={revisar:1,otro:1,partida:1};
 function rnVisto(o,u,S,fn,busca){
-  if(!RN_VISTO[o.estado]){if(['falta','distinto','sinmarca','codigo'].indexOf(o.estado)>=0)o.extra.push('marcó REVISADO SICUN, pero esto se quita corrigiéndolo, no con la casilla');return;}
-  if(u.visto==='sin'){o.extra.push('marcó REVISADO SICUN sin escribir el SUSTENTO SICUN');return;}
+  if(!RN_VISTO[o.estado]){if(['falta','distinto','sinmarca','codigo'].indexOf(o.estado)>=0)o.extra.push('La casilla REVISADO SICUN no quita esto: hay que corregirlo.');return;}
+  if(u.visto==='sin'){o.extra.push('Marcaste REVISADO SICUN, pero falta escribir el SUSTENTO SICUN.');return;}
   var dias=Object.keys(S.dias||{}).filter(function(d){return S.dias[d].UA;}),ref=rnDiaVisto(dias,u.visto),f=ref&&busca(S.dias[ref].UA,u.crc);
-  if(!f){o.extra.push('se revisó antes de tener un reporte nuevo: volver a comprobar');return;}
+  if(!f){o.extra.push('Lo revisaste antes de tener un reporte nuevo: vuelve a comprobarlo.');return;}
   function huella(x){return JSON.stringify([rnLista(x['Código Predial de Rentas']),rnLista(x['Código Contribuyente de Rentas'])].concat(RN_GRUPOS[0].campos.concat(RN_GRUPOS[1].campos).map(function(c){return rnNorm(x[c]);})));}
-  if(huella(f[0])!==huella(fn[0])){o.extra.push('se revisó a mano, pero después cambió en SICUN: volver a comprobar');return;}
+  if(huella(f[0])!==huella(fn[0])){o.extra.push('Lo revisaste a mano, pero después cambió en SICUN: vuelve a comprobarlo.');return;}
   o.antesDe=o.estado;o.estado='visto';
 }
 /* El reporte que había cuando se revisó: el último desde que empezó la revisión y no posterior a ese día. */
@@ -5180,7 +5204,7 @@ function rnSoloTecnico(filas,previas,tec,tecDe,sectores){
 /* ===== RENTAS (pantalla) ===== */
 (function(){
   var RN={units:null,excel:'',arch:[],res:[],busy:false},CAMPOS=['Código de Referencia Catastral','Código Predial de Rentas','Código Contribuyente de Rentas','Condición del Titular','Forma de Adquisición','Tipo de Documento','Tipo de Partida Registral','Número de Partida Registral','Clasificación Del Predio','Nro. Documento Identidad','RUC','Apellido Paterno','Apellido Materno','Nombres','Razón Social'];
-  var NOMBRES=Object.assign({partida:'Partida incompleta'},RN_EST),COLOR={pasado:'var(--green)',igual:'var(--text-dim)',falta:'var(--red)',distinto:'var(--red)',otro:'var(--red)',marca:'var(--text-mute)',visto:'var(--green)',sinmarca:'var(--amber)',codigo:'var(--amber)',partida:'var(--amber)',revisar:'var(--amber)',nomarcado:'var(--text-dim)',noesta:'var(--red)',sinreporte:'var(--text-dim)'};
+  var NOMBRES=Object.assign({partida:'Corregir la partida'},RN_EST),COLOR={pasado:'var(--green)',igual:'var(--text-dim)',falta:'var(--red)',distinto:'var(--red)',otro:'var(--red)',marca:'var(--text-mute)',visto:'var(--green)',sinmarca:'var(--amber)',codigo:'var(--amber)',partida:'var(--amber)',revisar:'var(--amber)',nomarcado:'var(--text-dim)',noesta:'var(--red)',sinreporte:'var(--text-dim)'};
   function ver(on){document.body.classList.toggle('rn-on',on);$('rnTabCmp').setAttribute('aria-pressed',String(!on));$('rnTabRen').setAttribute('aria-pressed',String(on));$('rnTabCmp').classList.toggle('on',!on);$('rnTabRen').classList.toggle('on',on);}
   $('rnTabCmp').addEventListener('click',function(){ver(false);});$('rnTabRen').addEventListener('click',function(){ver(true);});
   function dia(d){return d?d.slice(4,6)+'/'+d.slice(2,4)+'/20'+d.slice(0,2):'—';}
@@ -5219,13 +5243,13 @@ function rnSoloTecnico(filas,previas,tec,tecDe,sectores){
     return RN.res.filter(function(r){return (!t||r.tec===t)&&(!s||r.crc.slice(0,8)===s)&&(!q||r.crc.indexOf(q)>=0||r.smz.indexOf(q)>=0)&&(!conEstado||(e==='pend'?pendiente(r):!e||r.estado===e));});}
   function pendiente(r){return ['pasado','igual','marca','visto','nomarcado','sinreporte'].indexOf(r.estado)<0;}
   function lista(l){return l&&l.length?l.join(', '):'(vacío)';}
-  function detalle(r){var o=[];[['Predio',r.predio],['Contribuyente',r.contrib]].forEach(function(x){if(['falta','distinto','otro','sinmarca','codigo','noesta'].indexOf(x[1].e)>=0)o.push(x[0]+': '+RN_EST[x[1].e].toLowerCase());});return o.concat(r.pend||[],r.extra||[]).join(' · ');}
+  function detalle(r){return (r.extra||[]).concat(r.pend||[]).join('\n');}
   function pintar(){
     var base=filtradas(false),c={};base.forEach(function(r){c[r.estado]=(c[r.estado]||0)+1;});
     $('rnStats').innerHTML=[['Unidades',base.length,'same'],['Pasado',c.pasado||0,'new'],['Falta pasar',c.falta||0,'del'],['Quedó distinto',c.distinto||0,'del'],['Partida incompleta',c.partida||0,'mod'],['Por revisar',base.filter(pendiente).length-(c.falta||0)-(c.distinto||0)-(c.partida||0),'mod'],['Marca por precisar',c.marca||0,'same'],['Revisado a mano',c.visto||0,'same']].map(function(x){return '<div class="stat '+x[2]+'"><div class="k">'+x[0]+'</div><div class="v">'+x[1]+'</div></div>';}).join('');
     var l=filtradas(true),max=500;$('rnInfo').textContent=l.length+' unidades'+(l.length>max?' (se muestran '+max+'; el Excel las trae todas)':'');
     $('rnBody').innerHTML=l.slice(0,max).map(function(r){function sub(t){return t?'<small class="rns">'+esc(t)+'</small>':'';}function cel(x){return '<td class="rng">'+esc(lista(x.base))+'</td><td>'+(x.debe?esc(lista(x.debe)):'—')+sub(x.porque)+'</td><td><b style="color:'+(x.e==='pasado'?'var(--green)':['falta','distinto','otro','noesta'].indexOf(x.e)>=0?'var(--red)':'inherit')+'">'+esc(lista(x.nuevo))+'</b>'+sub(rnComo(x))+'</td>';}
-      return '<tr><td>'+esc(r.tec)+'</td><td>'+esc(r.smz)+'</td><td>'+crcHtml(r.crc)+'</td><td><b style="color:'+COLOR[r.estado]+'">'+esc(NOMBRES[r.estado])+'</b></td><td style="white-space:normal;min-width:240px">'+esc(detalle(r))+'</td>'+cel(r.predio)+cel(r.contrib)+'</tr>';}).join('')||'<tr><td colspan="11">'+(RN.res.length?'Nada con esos filtros.':'Carga los archivos para ver el resultado.')+'</td></tr>';
+      return '<tr><td>'+esc(r.tec)+'</td><td>'+esc(r.smz)+'</td><td>'+crcHtml(r.crc)+'</td><td><b style="color:'+COLOR[r.estado]+'">'+esc(NOMBRES[r.estado])+'</b></td><td style="white-space:pre-line;min-width:300px">'+esc(detalle(r))+'</td>'+cel(r.predio)+cel(r.contrib)+'</tr>';}).join('')||'<tr><td colspan="11">'+(RN.res.length?'Nada con esos filtros.':'Carga los archivos para ver el resultado.')+'</td></tr>';
     $('rnXls').disabled=!l.length;var pt=$('rnTec').value;$('rnEnviar').textContent=pt?'Publicar solo '+pt:'Publicar a todos';$('rnSoloLbl').hidden=!pt;$('rnEnviar').disabled=!RN.res.some(function(r){return r.estado!=='sinreporte';});
     [['antes','diaBase'],['ahora','diaNuevo']].forEach(function(x){var rep=rnRepartir(RN.arch),d=Array.from(new Set(Object.keys(rep).map(function(k){return rep[k][x[1]];}).filter(Boolean)));document.querySelectorAll('[data-rn="'+x[0]+'"]').forEach(function(e){e.textContent=d.length===1?'reporte del '+dia(d[0]):d.length?'reporte de cada sector (fechas arriba)':x[0]==='antes'?'reporte del '+dia(RN_BASE):'último reporte';});});
   }
