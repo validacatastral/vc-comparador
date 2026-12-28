@@ -117,7 +117,8 @@ y=cot('SIN CÓDIGO',[['1','5'],['2','']],[['1',''],['2','']],{},['5']);assert.de
 // Lo que depende del titular se responde con el reporte (los dueños de Rentas son ['7'])
 {const c0=(mC,cods,duenos,tit,sust)=>{const p=cods.map((c,i)=>per(String(i+1),c)),u=T.rnUnidadesApi([[crc(1),'ANA','CONFORME',mC,'',[],[],tit||['7']]]);u[0].ajenos=[];u[0].sust=!!sust;u[0].rentas={hecho:cods.some(Boolean),sug:{},inv:{},no:[],duenos};
  return T.rnCruzar(u,T.rnRepartir(['261201','261223'].flatMap(d=>[{tipo:'UA',sector:'15011004',dia:d,mapa:T.rnMapa([fila(1,'100',cods.filter(Boolean).join(','))])},{tipo:'TIT',sector:'15011004',dia:d,mapa:T.rnMapa(p)}])))[0];};
-let z=c0('CONFORME',['',''],{7:0});assert.equal(z.estado,'codigo');assert.deepEqual(j(z.excel),['CONFORME','DISTINTO TITULAR','','si']);assert.equal(z.resp,true);
+let z=c0('CONFORME',['',''],{7:0});assert.equal(z.firma,JSON.stringify(['CONFORME','CONFORME','',[]]));  // viaja con «resp»: sin ella el script no quita el aviso de Rentas
+assert.equal(z.estado,'codigo');assert.deepEqual(j(z.excel),['CONFORME','DISTINTO TITULAR','','si']);assert.equal(z.resp,true);
 z=c0('CONFORME',['',''],{7:1});assert.equal(z.estado,'otro');assert.deepEqual(j(z.excel),['CONFORME','ACTUALIZAR CÓDIGO','C: 7','luego']);
 z=c0('CONFORME',['',''],{7:2});assert.equal(z.estado,'igual');assert.equal(z.resp,false);                  // parecido: no se afirma nada y Rentas conserva su aviso
 z=c0('CONFORME',['',''],undefined);assert.equal(z.resp,false);                                             // script anterior
