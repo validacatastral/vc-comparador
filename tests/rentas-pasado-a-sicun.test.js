@@ -4,7 +4,7 @@ const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),asse
 const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
 function cut(a,b){const i=html.indexOf(a),j=html.indexOf(b,i);assert(i>=0&&j>i,'no se halló: '+a);return html.slice(i,j);}
 const T=vm.runInNewContext('var opts={normalize:true,tolerance:true};'+cut('function stripAccents','\n')+cut('function txt(v){','function normKey')+'\n'+cut('function c2norm','\n')+'\n'+cut('function c2campo','\n')+'\n'+cut('function c2up','\n')+'\n'+cut('function c2titularReglas','\n}\n')+'\n}\n'+cut('/* ===== RENTAS (inicio)','/* ===== RENTAS (fin')+
- '({rnCod,rnLista,rnCorrecto,rnUnidades,rnUnidadesApi,rnMovio,rnRepartir,rnFechas,rnPlan,rnNombre,rnMapa,rnCruzar,rnJuzgaTitular,rnSoloTecnico})');
+ '({rnCod,rnLista,rnCorrecto,rnUnidades,rnUnidadesApi,rnMovio,rnRepartir,rnFechas,rnPlan,rnNombre,rnMapa,rnCruzar,rnJuzgaTitular,rnSoloTecnico,rnParaNombres})');
 const j=x=>JSON.parse(JSON.stringify(x));
 assert.equal(T.rnCod('0000000000000000000040134'),'40134');assert.equal(T.rnCod('SM0000417945'),'SM417945');
 assert.deepEqual(j(T.rnLista(', 000000211743, 000000000099')),['211743','99']);
@@ -89,6 +89,14 @@ assert.deepEqual(ids(T.rnSoloTecnico([q(1),q(2)],[q(3),q(1),q(9)],'ANA',de,S)),[
 // NO REVISIÓN en el Excel subido a mano: no se cruza
 {const cab=['Código de Referencia Catastral','REVISADO POR','PREDIO','CONTRIBUYENTE','CÓDIGO CORRECTO','OBSERVACIONES','ENTRA A REVISIÓN'],f=(n,e)=>[crc(n),'ANA','CONFORME','CONFORME','','',e];
 assert.equal(T.rnUnidades([cab,f(1,'NO REVISIÓN'),f(2,'SÍ'),f(3,'')]).length,2);assert.equal(T.rnUnidades([cab.slice(0,6),f(1,'').slice(0,6)]).length,1);}
+// Nombres: qué se pregunta y qué pasa con la respuesta (CONFORME sin cambios también sale)
+{const pr=(id,c,n)=>({[K]:crc(1),'Nro. Documento Identidad':id,'Código Contribuyente de Rentas':c,'Apellido Paterno':n,'Apellido Materno':'','Nombres':'ANA','Razón Social':''}),us=(mC,cc)=>T.rnUnidadesApi([[crc(1),'ANA','CONFORME',mC,'',cc||[],[],['5']]]),
+R=T.rnRepartir(['261201','261223'].flatMap(d=>[{tipo:'UA',sector:'15011004',dia:d,mapa:T.rnMapa([fila(1,'0100','5, 6')])},{tipo:'TIT',sector:'15011004',dia:d,mapa:T.rnMapa([pr('12345678','0005','PEREZ'),pr('87654321','6','RUIZ')])}]));
+const q=j(T.rnParaNombres(us('CONFORME'),R));assert.deepEqual(q,{filas:[[crc(1),'5',[['PEREZ','','ANA','']],[['RUIZ','','ANA','']]],[crc(1),'6',[['RUIZ','','ANA','']],[['PEREZ','','ANA','']]]],sin:0});assert(!JSON.stringify(q).includes('12345678'),'sin documentos');
+const con=(mC,aj,cc)=>{const u=us(mC,cc);u[0].ajenos=aj;return T.rnCruzar(u,R)[0];};
+assert.equal(con('CONFORME',[]).estado,'igual');let x=con('CONFORME',['6']);assert.equal(x.estado,'revisar');assert.match(x.extra[0],/contribuyente 6 está a nombre de otra persona/);
+assert.equal(con('CONFORME',['99']).estado,'igual');                                       // ese código ya no está en SICUN
+x=con('CORREGIR CÓDIGO',['6'],['7']);assert.equal(x.estado,'falta');assert.equal(x.extra.length,2);}   // no tapa lo que falta pasar
 // Sin reporte nuevo no se acusa nada
 assert.equal(T.rnCruzar(units,T.rnRepartir([{tipo:'UA',sector:'15011004',dia:'261201',mapa:lado(5)}]))[1].estado,'sinreporte');
 // Lo que publica el script de Rentas da el mismo resultado que el Excel
