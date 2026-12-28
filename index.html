@@ -5122,7 +5122,7 @@ var RN_PARTIDA={R2:'escritura pública o partida con datos incompletos',R2P:'dic
 function rnCruzar(units,rep){
   function busca(m,crc){if(!m)return null;return m.get(crc)||m.get('~'+crc.slice(0,23))||null;}
   return units.map(function(u){
-    var S=rep[u.crc.slice(0,8)]||{},b=S.base||{},n=S.nuevo||{},o={crc:u.crc,smz:u.crc.slice(6,8)+'-'+u.crc.slice(8,11)+'-'+u.crc.slice(11,14),tec:u.tec,mP:u.mP,mC:u.mC,obs:u.obs,extra:[]};
+    var S=rep[u.crc.slice(0,8)]||{},b=S.base||{},n=S.nuevo||{},o={crc:u.crc,smz:u.crc.slice(6,8)+'-'+u.crc.slice(8,11)+'-'+u.crc.slice(11,14),tec:u.tec,mP:u.mP,mC:u.mC,obs:u.obs,firma:u.firma,extra:[]};
     if(!n.UA||!b.UA){o.predio=o.contrib={e:'sinreporte',base:[],nuevo:[],debe:null};o.estado='sinreporte';return o;}
     var fb=busca(b.UA,u.crc),fn=busca(n.UA,u.crc);
     function cod(f){return f?rnLista(f[0]['Código Predial de Rentas']):[];}function con(f){return f?rnLista(f[0]['Código Contribuyente de Rentas']):[];}
@@ -5391,7 +5391,9 @@ function rnSoloTecnico(filas,previas,tec,tecDe,sectores){
   function guardarClave(){var k=$('rnClave').value.trim(),rec=$('rnRec').checked;try{localStorage.removeItem('vc-cmp-rentas-key');sessionStorage.removeItem('vc-cmp-rentas-key');if(k)(rec?localStorage:sessionStorage).setItem('vc-cmp-rentas-key',k);}catch(e){}}
   $('rnPubForm').addEventListener('submit',function(e){e.preventDefault();});$('rnSolo').addEventListener('change',function(){$('rnEnviar').dataset.ok='';$('rnPubMsg').textContent='';});$('rnTec').addEventListener('change',function(){$('rnSolo').checked=false;$('rnEnviar').dataset.ok='';});$('rnClave').addEventListener('change',function(){guardarClave();compararNombres();});$('rnRec').addEventListener('change',guardarClave);
   $('rnEnviar').addEventListener('click',async function(){
-    var m=$('rnPubMsg'),k=$('rnClave').value.trim(),l=paquetes(),out=[];if(!k){m.textContent='Falta la clave: está en CONTROL RENTAS › Informe Rentas › Clave para publicar desde el Comparador.';return;}
+    var m=$('rnPubMsg'),k=$('rnClave').value.trim();
+    if(RN.busy){m.textContent='⏳ Todavía se están cargando los reportes. Espera a que diga «reportes cargados de Drive» y vuelve a publicar.';return;} /* a medio cargar, el resultado en pantalla y los reportes no son los mismos */
+    var l=paquetes(),out=[];if(!k){m.textContent='Falta la clave: está en CONTROL RENTAS › Informe Rentas › Clave para publicar desde el Comparador.';return;}
     if(!l.length){m.textContent='No hay sectores comparados para publicar.';return;}
     if($('rnTec').value&&$('rnSolo').checked&&this.dataset.ok!=='1'){this.dataset.ok='1';m.textContent='⚠ Se va a quitar de Pendientes lo de los demás técnicos en estos sectores. Pulsa otra vez para confirmar, o desmarca la casilla.';return;}
     this.dataset.ok='';this.disabled=true;if(RN.nomKey!==nomFirma()){m.textContent='Comparando nombres con Rentas…';await compararNombres();this.disabled=true;l=paquetes();}m.textContent='Publicando…';
