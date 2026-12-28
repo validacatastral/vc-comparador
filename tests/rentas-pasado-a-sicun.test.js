@@ -4,7 +4,7 @@ const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),asse
 const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
 function cut(a,b){const i=html.indexOf(a),j=html.indexOf(b,i);assert(i>=0&&j>i,'no se halló: '+a);return html.slice(i,j);}
 const T=vm.runInNewContext('var opts={normalize:true,tolerance:true};'+cut('function stripAccents','\n')+cut('function txt(v){','function normKey')+'\n'+cut('function c2norm','\n')+'\n'+cut('function c2campo','\n')+'\n'+cut('function c2up','\n')+'\n'+cut('function c2titularReglas','\n}\n')+'\n}\n'+cut('/* ===== RENTAS (inicio)','/* ===== RENTAS (fin')+
- '({rnCod,rnLista,rnCorrecto,rnUnidades,rnUnidadesApi,rnMovio,rnRepartir,rnFechas,rnPlan,rnNombre,rnMapa,rnCruzar,rnJuzgaTitular,rnSoloTecnico,rnParaNombres,rnParaPredios})');
+ '({rnCod,rnLista,rnCorrecto,rnUnidades,rnUnidadesApi,rnMovio,rnRepartir,rnFechas,rnPlan,rnNombre,rnMapa,rnCruzar,rnJuzgaTitular,rnSoloTecnico,rnParaNombres,rnParaPredios,rnParaCampo})');
 const j=x=>JSON.parse(JSON.stringify(x));
 assert.equal(T.rnCod('0000000000000000000040134'),'40134');assert.equal(T.rnCod('SM0000417945'),'SM417945');
 assert.deepEqual(j(T.rnLista(', 000000211743, 000000000099')),['211743','99']);
@@ -72,7 +72,7 @@ assert.equal(vis(v23,DT,I2,{261201:'5',261223:'6',261226:'8'}),'revisar');assert
 assert.equal(vis(v23,'CORREGIR CÓDIGO',['9'],{261201:'5',261223:'5'}),'falta');assert.equal(vis(v23,'CORREGIR CÓDIGO',['9'],{261201:'5',261223:'8'}),'distinto');
 // El contribuyente va con la persona: con el reporte de Titulares
 {const per=(id,c)=>Object.assign({[K]:crc(1),'Nro. Documento Identidad':id},{'Código Contribuyente de Rentas':c}),cx=(mP,mC,cc,antes,ahora,ta,tn,nP)=>T.rnCruzar(T.rnUnidadesApi([[crc(1),'ANA',mP,mC,'',cc,[],['7']]]),T.rnRepartir([['261201','0100',antes,ta],['261223',nP===undefined?'0100':nP,ahora,tn]].flatMap(x=>[{tipo:'UA',sector:'15011004',dia:x[0],mapa:T.rnMapa([fila(1,x[1],x[2])])},{tipo:'TIT',sector:'15011004',dia:x[0],mapa:T.rnMapa(x[3].map(p=>per(...p)))}])))[0];
-let x=cx('SIN CÓDIGO','SIN CÓDIGO',[],'5','5',[['1','5']],[['1','5']]);assert.equal(x.estado,'falta');assert.equal(x.contrib.e,'revisar');assert.match(x.extra.join(' '),/borra el predio 100\..*déjalo en SICUN y corrige tu Excel/);
+let x=cx('SIN CÓDIGO','SIN CÓDIGO',[],'5','5',[['1','5']],[['1','5']]);assert.equal(x.estado,'falta');assert.equal(x.contrib.e,'revisar');assert.match(x.extra.join(' '),/en SICUN borra 100\..*déjalo en SICUN y corrige tu Excel/);
 x=cx('SIN CÓDIGO','SIN CÓDIGO',[],'5','5',[['1','5']],[['2','5']],'');assert.equal(x.estado,'falta');                              // cambió la persona: el código sí sobra
 x=cx('CONFORME','SIN CÓDIGO',[],'5','8',[['1','5']],[['2','8']]);assert.equal(x.estado,'revisar');assert.match(x.extra[0],/titular nuevo/);
 x=cx('CONFORME','ACTUALIZAR CÓDIGO',['6'],'5','5, 6',[['1','5']],[['1','5'],['2','6']]);assert.equal(x.estado,'marca');assert.match(x.extra[0],/falta la lista completa/);assert.deepEqual(j(x.excel),['CONFORME','ACTUALIZAR CÓDIGO','C: 5, 6','ya']);
@@ -94,20 +94,22 @@ assert.equal(T.rnUnidades([cab,f(1,'NO REVISIÓN'),f(2,'SÍ'),f(3,'')]).length,2
 R=T.rnRepartir(['261201','261223'].flatMap(d=>[{tipo:'UA',sector:'15011004',dia:d,mapa:T.rnMapa([fila(1,'0100','5, 6')])},{tipo:'TIT',sector:'15011004',dia:d,mapa:T.rnMapa([pr('12345678','0005','PEREZ'),pr('87654321','6','RUIZ')])}]));
 const q=j(T.rnParaNombres(us('CONFORME'),R));assert.deepEqual(q,{filas:[[crc(1),'5',[['PEREZ','','ANA','']],[['RUIZ','','ANA','']]],[crc(1),'6',[['RUIZ','','ANA','']],[['PEREZ','','ANA','']]]],sin:0});assert(!JSON.stringify(q).includes('12345678'),'sin documentos');
 const con=(mC,aj,cc)=>{const u=us(mC,cc);u[0].ajenos=aj;return T.rnCruzar(u,R)[0];};
-assert.equal(con('CONFORME',[]).estado,'igual');let x=con('CONFORME',['6']);assert.equal(x.estado,'otro');assert.match(x.extra[0],/contribuyente 6 es de otra persona y no encontré/);assert.deepEqual(j(x.excel),['CONFORME','ACTUALIZAR CÓDIGO','C: 5','luego']);
+assert.equal(con('CONFORME',[]).estado,'igual');let x=con('CONFORME',['6']);assert.equal(x.estado,'otro');assert.match(x.extra[0],/contribuyente 6 figura con otro nombre, y no encontré/);assert.deepEqual(j(x.excel),['CONFORME','ACTUALIZAR CÓDIGO','C: 5','luego']);
 assert.equal(con('CONFORME',['99']).estado,'igual');                                       // ese código ya no está en SICUN
 x=con('CORREGIR CÓDIGO',['6'],['7']);assert.equal(x.estado,'falta');assert.equal(x.extra.length,2);}   // no tapa lo que falta pasar
 // Desplegables exactos según lo que responde Rentas
 {const per=(id,c)=>({[K]:crc(1),'Nro. Documento Identidad':id,'Código Contribuyente de Rentas':c}),cx=(mP,mC,cod,uno,dos,rentas,aj,tit)=>{const u=T.rnUnidadesApi([[crc(1),'ANA',mP,mC,cod[0],cod[1],[],tit||['7']]]);u[0].ajenos=aj||[];u[0].rentas=Object.assign({hecho:true,sug:{},inv:{},no:[]},rentas);
  return T.rnCruzar(u,T.rnRepartir([['261201',uno],['261223',dos]].flatMap(([d,x])=>[{tipo:'UA',sector:'15011004',dia:d,mapa:T.rnMapa([fila(1,x[0],x[1])])},{tipo:'TIT',sector:'15011004',dia:d,mapa:T.rnMapa(x[2].map(p=>per(...p)))}])))[0];},A=['100','5',[['1','5']]];
-let x=cx('CONFORME','CONFORME',['',[]],A,A,{sug:{5:['8']}},['5']);assert.equal(x.estado,'otro');assert.match(x.extra[0],/es 8: en SICUN cambia 5 por 8/);assert.deepEqual(j(x.excel),['CONFORME','ACTUALIZAR CÓDIGO','C: 8','luego']);
-x=cx('SIN CÓDIGO','CONFORME',['',[]],['8','5',[['1','5']]],['','5',[['1','5']]],{sug:{5:['8']},inv:{5:['5','8']}},['5']);assert.match(x.extra[0],/al revés: 5 es el predio y 8/);assert.deepEqual(j(x.excel),['CORREGIR CÓDIGO','ACTUALIZAR CÓDIGO','P: 5 C: 8','luego']);
-x=cx('CORREGIR CÓDIGO','ACTUALIZAR CÓDIGO',['200',['9']],A,A,{pista:['sicun','']});assert.equal(x.estado,'codigo');assert.deepEqual(j(x.excel),['CONFORME','CONFORME','','ya']);
+let x=cx('CONFORME','CONFORME',['',[]],A,A,{sug:{5:['8']}},['5']);assert.equal(x.estado,'otro');assert.match(x.extra[0],/el 8 con el de tu titular\. Verifica.*cambia 5 por 8/);assert.deepEqual(j(x.excel),['CONFORME','ACTUALIZAR CÓDIGO','C: 8','luego']);
+x=cx('SIN CÓDIGO','CONFORME',['',[]],['8','5',[['1','5']]],['','5',[['1','5']]],{sug:{5:['8']},inv:{5:['5','8']}},['5']);assert.match(x.extra[0],/al revés: en Rentas 5 es un predio y 8/);assert.deepEqual(j(x.excel),['CORREGIR CÓDIGO','ACTUALIZAR CÓDIGO','P: 5 C: 8','luego']);
+x=cx('CORREGIR CÓDIGO','ACTUALIZAR CÓDIGO',['200',['9']],A,A,{pista:['sicun','']});assert.equal(x.estado,'codigo');assert.deepEqual(j(x.excel),['CONFORME','CONFORME','','si']);
 x=cx('CORREGIR CÓDIGO','CONFORME',['200',[]],A,A,{pista:['ambos','']});assert.equal(x.estado,'revisar');assert.equal(x.excel[3],'si');
 x=cx('SIN CÓDIGO','CONFORME',['',[]],['1000','5',[['1','5']]],['1000','5',[['1','5']]],{pista:['errata','100']});assert.equal(x.estado,'falta');assert.deepEqual(j(x.excel),['CORREGIR CÓDIGO','CONFORME','P: 100','luego']);
-x=cx('SIN CÓDIGO','SIN CÓDIGO',['',[]],A,A,{});assert.equal(x.estado,'falta');assert.match(x.extra.join(' '),/borra el predio 100.*5 es de tu titular según Rentas/);assert.deepEqual(j(x.excel),['SIN CÓDIGO','CONFORME','','ya']);
+x=cx('SIN CÓDIGO','SIN CÓDIGO',['',[]],A,A,{});assert.equal(x.estado,'falta');assert.match(x.extra.join(' '),/en SICUN borra 100.*en Rentas 5 figura con el nombre de tu titular/);assert.deepEqual(j(x.excel),['SIN CÓDIGO','CONFORME','','si']);
 x=cx('CONFORME','SIN CÓDIGO',['',[]],['100','5',[['1','5'],['2','']]],['100','',[['1',''],['2','']]],{});assert.equal(x.estado,'otro');assert.match(x.extra[0],/se borró el contribuyente 5/);
 x=cx('CONFORME','SIN CÓDIGO',['',[]],['100','5',[['1','5']]],['100','',[['2','']]],{});assert.equal(x.estado,'pasado');assert.equal(x.excel,null);   // cambió el titular: borrarlo estaba bien
+x=cx('CORREGIR CÓDIGO','CONFORME',['200',[]],['8','',[['1','']]],['200','',[['1','']]],{campo:['8',1,['200']]});assert.equal(x.estado,'otro');assert.match(x.extra[0],/campo de predio.*8 figura.*su predio es 200/);assert.deepEqual(j(x.excel),['CORREGIR CÓDIGO','ACTUALIZAR CÓDIGO','P: 200 C: 8','luego']);
+x=cx('SIN CÓDIGO','SIN CÓDIGO',['',[]],['8','',[['1','']]],['','',[['1','']]],{campo:['8',0,['200']]});assert.equal(x.estado,'revisar');assert.match(x.extra[0],/mismos apellidos/);assert.deepEqual(j(x.excel),['CORREGIR CÓDIGO','SIN CÓDIGO','P: 200','luego']);
 x=cx('CORREGIR CÓDIGO','CONFORME',['200',[]],A,A,{});assert.equal(x.estado,'falta');assert.equal(x.excel,null);assert.deepEqual(j(T.rnParaPredios([x])),[[crc(1),'100','200',['5']]]);}
 // Sin reporte nuevo no se acusa nada
 assert.equal(T.rnCruzar(units,T.rnRepartir([{tipo:'UA',sector:'15011004',dia:'261201',mapa:lado(5)}]))[1].estado,'sinreporte');

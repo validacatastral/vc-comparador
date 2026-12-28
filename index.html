@@ -5061,7 +5061,7 @@ function rnMovio(obs,smz){
     return activo;},false);
   return out;
 }
-var RN_EST={pasado:'Pasado',falta:'Falta pasar a SICUN',distinto:'SICUN quedó con otro código',sinmarca:'Cambió en SICUN y el Excel no lo dice',igual:'Sin cambio (correcto)',otro:'Contribuyente equivocado en SICUN',codigo:'Falta escribir el código en el Excel',revisar:'Confirmar',marca:'SICUN bien; ajustar la marca del Excel',visto:'Revisado a mano',nomarcado:'Sin marcar en el Excel',noesta:'No está en el reporte nuevo',sinreporte:'Sin reporte nuevo'};
+var RN_EST={pasado:'Pasado',falta:'No coinciden: SICUN sigue igual',distinto:'No coinciden: SICUN tiene otro código',sinmarca:'No coinciden: cambió en SICUN',igual:'Sin cambio (correcto)',otro:'Revisar SICUN: contribuyente',codigo:'Revisar el Excel',revisar:'Confirmar',marca:'SICUN bien; ajustar la marca del Excel',visto:'Revisado a mano',nomarcado:'Sin marcar en el Excel',noesta:'No está en el reporte nuevo',sinreporte:'Sin reporte nuevo'};
 /* Un código (predio) o una lista (contribuyentes): base → lo marcado → cómo quedó. DISTINTO TITULAR e INCOMPLETO van en rnJuzgaTitular. */
 function rnJuzga(marca,base,correcto,nuevo){
   if(!marca)return {e:'nomarcado',debe:null};
@@ -5091,7 +5091,7 @@ function rnJuzgaTitular(marca,base,nuevo,tit,cambioTit){
 function rnTexto(que,marca,x){
   if(x.nota)return x.nota;
   var COL=que.toUpperCase(),B=x.base.join(', '),N=x.nuevo.join(', '),D=(x.debe||[]).join(', '),M=marca.replace('CODIGO','CÓDIGO');
-  if(x.e==='falta'||x.e==='distinto')return 'En SICUN: '+(!D?'borra el '+que+' '+N:!N?'pon el '+que+' '+D:'cambia el '+que+' '+N+' por '+D)+'.';
+  if(x.e==='falta'||x.e==='distinto')return COL+': según tu Excel '+(D?'va '+D:'no lleva código')+', pero SICUN '+(!N?'está vacío':(rnIgual(x.base,x.nuevo)?'sigue con ':'tiene ')+N)+'. Si tu Excel está bien, en SICUN '+(!D?'borra '+N:!N?'pon '+D:'cambia '+N+' por '+D)+'. Si SICUN está bien, corrige tu Excel.';
   if(x.e==='sinmarca')return 'Tu Excel dice '+M+' en '+COL+', pero en SICUN '+(!N?'se borró el código '+B:!B?'se puso el código '+N:'cambió de '+B+' a '+N)+'. Si el cambio está bien, corrige tu Excel. Si no, '+(B?'vuelve a poner '+B+' en SICUN':'bórralo en SICUN')+'.';
   if(x.e==='codigo')return rnIgual(x.base,x.nuevo)?'Marcaste '+M+' en '+COL+' sin escribir el código, y SICUN sigue '+(N?'con '+N:'vacío')+'. Si está bien, corrige tu Excel. Si debía cambiar, cámbialo en SICUN y escríbelo en CÓDIGO CORRECTO.'
     :'SICUN quedó '+(N?'con '+N:'vacío')+', pero no lo escribiste en tu Excel.';
@@ -5136,34 +5136,42 @@ function rnCruzar(units,rep){
     /* Rentas ya confirmó por nombre que el código es de un titular de la unidad */
     var RN0=u.rentas||{},esSuyo=function(c){return !!RN0.hecho&&(u.ajenos||[]).indexOf(c)<0&&(RN0.no||[]).indexOf(c)<0;},todosSuyos=cn.length>0&&cn.every(esSuyo);
     /* SIN CÓDIGO, pero el código sigue y la persona también: el contribuyente va con la persona */
-    if(u.mC==='SIN CODIGO'&&(jc.e==='falta'||jc.e==='distinto')&&todosSuyos)jc={e:'codigo',debe:null,nota:'El contribuyente '+cn.join(', ')+' es de tu titular según Rentas: déjalo en SICUN. En tu Excel no va SIN CÓDIGO.'};
+    if(u.mC==='SIN CODIGO'&&(jc.e==='falta'||jc.e==='distinto')&&todosSuyos)jc={e:'codigo',debe:null,nota:'CONTRIBUYENTE: en Rentas '+cn.join(', ')+' figura con el nombre de tu titular, así que SICUN parece estar bien y en tu Excel no iría SIN CÓDIGO.'};
     else if(u.mC==='SIN CODIGO'&&jc.e==='falta'&&suyos)jc={e:'revisar',debe:null,nota:'Marcaste SIN CÓDIGO en CONTRIBUYENTE, pero el titular sigue siendo el mismo y tiene '+cn.join(', ')+'. Si en Rentas ese código es suyo, déjalo en SICUN y corrige tu Excel. Si es de otra persona o no existe, bórralo en SICUN.'};
     /* SIN CÓDIGO, pero entró un titular nuevo con su propio código */
     if(u.mC==='SIN CODIGO'&&jc.e==='distinto'&&cambioTit)jc={e:'revisar',debe:null,nota:'Marcaste SIN CÓDIGO en CONTRIBUYENTE, pero en SICUN hay un titular nuevo con el código '+cn.join(', ')+'. Si en Rentas ese código es suyo, corrige tu Excel. Si no, bórralo en SICUN.'};
     /* Escribió solo parte de la lista: si los otros códigos ya estaban y su titular sigue, falta solo completar el Excel; si no, se pregunta */
     if((jc.e==='distinto'||jc.e==='falta')&&k.contribs.length&&k.contribs.every(function(c){return cn.indexOf(c)>=0;})){var demas=cn.filter(function(c){return k.contribs.indexOf(c)<0;});
-      if((jc.e==='distinto'||demas.every(esSuyo))&&demas.length&&demas.every(function(c){return esSuyo(c)||cb.indexOf(c)>=0&&(rnSigue(tb,tn,c)||(tit||[]).indexOf(c)>=0);}))jc={e:'marca',debe:null,nota:rnIgual(cb,cn)?'Los contribuyentes de SICUN están bien y son los mismos de antes ('+cn.join(', ')+'): no hay nada que corregir en ellos.':'Los contribuyentes de SICUN están bien: en CÓDIGO CORRECTO falta la lista completa.'};
+      if((jc.e==='distinto'||demas.every(esSuyo))&&demas.length&&demas.every(function(c){return esSuyo(c)||cb.indexOf(c)>=0&&(rnSigue(tb,tn,c)||(tit||[]).indexOf(c)>=0);}))jc={e:'marca',debe:null,nota:rnIgual(cb,cn)?'Los contribuyentes de SICUN son los mismos de antes ('+cn.join(', ')+') y en Rentas figuran con el nombre de sus titulares: parecen estar bien.':'Los contribuyentes de SICUN parecen estar bien: en CÓDIGO CORRECTO falta la lista completa.'};
       else if(demas.length)jc={e:'revisar',debe:null,nota:'En tu Excel escribiste solo el contribuyente '+k.contribs.join(', ')+', pero SICUN también tiene '+demas.join(', ')+'. Si es de otro titular, completa la lista en tu Excel. Si no, bórralo en SICUN.'};}
     /* El código es de otra persona según el nombre en Rentas (lo responde el script de Rentas, sin nombres). No tapa lo que ya hay que corregir. */
     var ajeno=(u.ajenos||[]).filter(function(c){return cn.indexOf(c)>=0;});
     var meta={p:null,c:null},R0=u.rentas||{};   /* cómo debería quedar, si se sabe */
     if(ajeno.length){var inv=[],nc=cn.slice(),na=ajeno.map(function(c){var r=(R0.sug||{})[c]||[],v=(R0.inv||{})[c]||[];nc=nc.filter(function(x){return x!==c;});
-        if(v.length){inv=v;nc.push(v[1]);return 'Predio y contribuyente están al revés: '+v[0]+' es el predio y '+v[1]+' es el contribuyente de tu titular. En SICUN pon predio '+v[0]+' y contribuyente '+v[1]+'.';}
-        if(r.length===1){nc.push(r[0]);return 'El contribuyente '+c+' es de otra persona. El de tu titular en Rentas es '+r[0]+': en SICUN cambia '+c+' por '+r[0]+'. Confirma antes con el DNI.';}
-        if(r.length)return 'El contribuyente '+c+' es de otra persona. Con el nombre de tu titular hay varios en Rentas: '+r.join(', ')+'. Mira cuál es el suyo y ponlo en SICUN.';
-        return 'El contribuyente '+c+' es de otra persona y no encontré en Rentas uno con el nombre de tu titular. Búscalo; si no tiene, bórralo en SICUN y déjalo sin código. Si es la misma persona con otro nombre, susténtalo.';}).join('\n');
+        if(v.length){inv=v;nc.push(v[1]);return 'Parece que predio y contribuyente están al revés: en Rentas '+v[0]+' es un predio y '+v[1]+' figura con el nombre de tu titular. Verifica la dirección. Si es así, en SICUN pon predio '+v[0]+' y contribuyente '+v[1]+'.';}
+        if(r.length===1){nc.push(r[0]);return 'En Rentas, el contribuyente '+c+' figura con otro nombre, y el '+r[0]+' con el de tu titular. Verifica con DNI o partida quién es el titular. Si el de SICUN está bien, cambia '+c+' por '+r[0]+'.';}
+        if(r.length)return 'En Rentas, el contribuyente '+c+' figura con otro nombre. Con el nombre de tu titular hay varios: '+r.join(', ')+'. Verifica cuál es el suyo.';
+        return 'En Rentas, el contribuyente '+c+' figura con otro nombre, y no encontré uno con el de tu titular. Verifica con DNI o partida. Si no es suyo, quítalo de SICUN; si es la misma persona, susténtalo.';}).join('\n');
       meta.c=nc.filter(function(x,i){return nc.indexOf(x)===i;}).sort();if(inv.length)meta.p=[inv[0]];
       if(['igual','pasado','marca','revisar'].indexOf(jc.e)>=0)jc={e:'otro',debe:null,nota:na};else o.extra.push(na);}
     /* Se borró el código de alguien que sigue como titular y ahora no tiene ninguno (Rentas confirma que es suyo) */
     var borrados=rnBorrados(cb,cn,tb,tn).filter(esSuyo);
-    if(borrados.length&&!ajeno.length&&['igual','pasado','marca','revisar','codigo'].indexOf(jc.e)>=0){meta.c=cn.concat(borrados).sort();jc={e:'otro',debe:null,nota:'En SICUN se borró el contribuyente '+borrados.join(', ')+', pero su dueño sigue como titular y en Rentas ese código es suyo. Vuelve a ponerlo en SICUN.'};}
+    if(borrados.length&&!ajeno.length&&['igual','pasado','marca','revisar','codigo'].indexOf(jc.e)>=0){meta.c=cn.concat(borrados).sort();jc={e:'otro',debe:null,nota:'En SICUN se borró el contribuyente '+borrados.join(', ')+', pero la persona que lo tenía sigue como titular y en Rentas figura con su nombre. Si sigue siendo titular según partida, vuelve a ponerlo.'};}
+    /* El número que estaba como predio es el contribuyente del titular (u.rentas.campo = [código, 1 mismo nombre / 0 mismos apellidos, sus predios]) */
+    var ca=R0.campo;
+    if(ca&&!cn.length&&!cb.length&&['igual','pasado','marca','revisar','sinmarca'].indexOf(jc.e)>=0){
+      var pre=pn.length?(ca[2].indexOf(pn[0])>=0?pn[0]:''):k.predio&&ca[2].indexOf(k.predio)>=0?k.predio:ca[2].length===1?ca[2][0]:'';
+      if(ca[1]){meta.c=[ca[0]];if(pre&&!pn.length)meta.p=[pre];
+        jc={e:'otro',debe:null,nota:'Parece que el contribuyente estaba escrito en el campo de predio: en Rentas '+ca[0]+' figura con el nombre de tu titular'+(pre?' y su predio es '+pre:', con los predios '+ca[2].join(', '))+'. SICUN no tiene contribuyente'+(pn.length?'':' ni predio')+'. Verifica la dirección y, si es así, ponlo'+(pn.length?'':'s')+' en SICUN.'};}
+      else if(!pn.length){if(pre)meta.p=[pre];jc={e:'revisar',debe:null,nota:'El número que estaba como predio, '+ca[0]+', es en Rentas el contribuyente de alguien con los mismos apellidos que tu titular, con predio '+ca[2].join(', ')+'. Puede ser el dueño anterior: compara la dirección. Si es esta unidad, pon ese predio en SICUN y deja el contribuyente vacío.'};}
+    }
     /* De quién es cada predio en Rentas: a veces el que está mal es el Excel */
     var pi=R0.pista,SI=pn.join(', '),EX=k.predio||'';
     if(pi&&(o.predio.e==='falta'||o.predio.e==='distinto')){
-      if(pi[0]==='sicun'){o.predio.e='codigo';o.predio.debe=null;o.predio.nota='SICUN parece estar bien: en Rentas el predio '+SI+' es del titular que está en SICUN, y el '+EX+' que escribiste es de otra persona. Corrige tu Excel. Solo si el titular debía cambiar, cámbialo en SICUN.';
+      if(pi[0]==='sicun'){o.predio.e='codigo';o.predio.debe=null;o.predio.nota='SICUN parece estar bien: en Rentas el predio '+SI+' figura a nombre del titular que está en SICUN, y el '+EX+' que escribiste, a nombre de otra persona. Verifica con la partida. Si el titular es correcto, corrige tu Excel; si debía cambiar, cámbialo en SICUN.';
         if(!ajeno.length&&(jc.e==='falta'||jc.e==='distinto'))jc={e:'codigo',debe:null,nota:o.predio.nota};}
-      else if(pi[0]==='ambos'){o.predio.e='revisar';o.predio.debe=null;o.predio.nota='Los dos predios son de tu titular en Rentas: '+SI+' (SICUN) y '+EX+' (tu Excel). Compara manzana y lote y quédate con el de esta unidad. Si es '+SI+', corrige tu Excel. Si es '+EX+', ponlo en SICUN.';}
-      else if(pi[0]==='errata'){meta.p=[pi[1]];o.predio.debe=meta.p;o.predio.nota='El predio '+SI+' está mal escrito. En Rentas tu titular tiene '+pi[1]+': comprueba la dirección. Si es ese, en SICUN cambia '+SI+' por '+pi[1]+'. Si no, bórralo.';}}
+      else if(pi[0]==='ambos'){o.predio.e='revisar';o.predio.debe=null;o.predio.nota='En Rentas los dos predios figuran a nombre de tu titular: '+SI+' (SICUN) y '+EX+' (tu Excel). Compara manzana y lote y quédate con el de esta unidad. Si es '+SI+', corrige tu Excel. Si es '+EX+', ponlo en SICUN.';}
+      else if(pi[0]==='errata'){meta.p=[pi[1]];o.predio.debe=meta.p;o.predio.nota='El predio '+SI+' no existe en Rentas y parece mal escrito: tu titular tiene '+pi[1]+'. Verifica la dirección. Si es ese, en SICUN cambia '+SI+' por '+pi[1]+'. Si no, bórralo.';}}
     o.contrib=Object.assign(jc,{base:cb,nuevo:cn});o.predio.porque=rnPorque(u.mP,o.predio,'predio');o.contrib.porque=rnPorque(u.mC,o.contrib,'contrib',tit);
     [['predio',u.mP,o.predio],['contribuyente',u.mC,o.contrib]].forEach(function(x){var t=rnTexto(x[0],x[1],x[2]);if(t&&o.extra.indexOf(t)<0)o.extra.push(t);});
     o.pend=[];
@@ -5196,9 +5204,9 @@ function rnDesplegables(u,k,o,meta,tit){
   var igual=mP===u.mP&&mC===u.mC&&(!cp||cp===k.predio)&&(CAMBIO.indexOf(mC)<0||rnIgual(fc,k.contribs));
   if(igual)return null;
   var ac=function(t){return t.replace('CODIGO','CÓDIGO');};
-  return [ac(mP),ac(mC),[cp&&'P: '+cp,cc&&'C: '+cc].filter(Boolean).join(' '),meta.p||meta.c?'luego':P.e==='sinmarca'||C.e==='sinmarca'||o.estado==='revisar'||C.e==='revisar'||P.e==='revisar'?'si':'ya'];
+  return [ac(mP),ac(mC),[cp&&'P: '+cp,cc&&'C: '+cc].filter(Boolean).join(' '),meta.p&&!meta.c&&C.e==='revisar'?'luego':meta.p||meta.c?'luego':P.e==='codigo'||C.e==='codigo'||P.e==='sinmarca'||C.e==='sinmarca'||o.estado==='revisar'||C.e==='revisar'||P.e==='revisar'?'si':'ya'];
 }
-function rnExcelTexto(x){return x?({ya:'En tu Excel elige: ',si:'Si SICUN está bien, en tu Excel elige: ',luego:'Al corregir SICUN, en tu Excel elige: '}[x[3]])+'PREDIO = '+x[0]+' · CONTRIBUYENTE = '+x[1]+(x[2]?' · CÓDIGO CORRECTO = '+x[2]:' · CÓDIGO CORRECTO vacío'):'';}
+function rnExcelTexto(x){return x?({ya:'En tu Excel iría: ',si:'Si lo verificas y es así, en tu Excel iría: ',luego:'Si lo verificas y corriges SICUN, en tu Excel iría: '}[x[3]])+'PREDIO = '+x[0]+' · CONTRIBUYENTE = '+x[1]+(x[2]?' · CÓDIGO CORRECTO = '+x[2]:' · CÓDIGO CORRECTO vacío'):'';}
 /* Códigos que estaban antes y ya no, de personas que siguen como titulares y quedaron sin código. */
 function rnBorrados(cb,cn,tb,tn){
   if(!tb||!tn)return [];function cods(r){return rnLista(r['Código Contribuyente de Rentas']);}
@@ -5254,6 +5262,13 @@ function rnParaNombres(units,rep){
   return {filas:filas,sin:sin};
 }
 /* Predios que no coinciden con el Excel, para saber de quién es cada uno en Rentas: [crc, predio SICUN, predio Excel, contribuyentes de SICUN]. */
+/* Unidades sin contribuyente antes ni ahora: ¿el número que estaba como predio es en realidad el contribuyente? [crc, código, titulares] */
+function rnParaCampo(units,rep){
+  return (units||[]).map(function(u){var S=rep[u.crc.slice(0,8)]||{},b=S.base,n=S.nuevo;function de(m){return m&&(m.get(u.crc)||m.get('~'+u.crc.slice(0,23)));}
+    var fb=b&&de(b.UA),fn=n&&de(n.UA),t=n&&de(n.TIT);if(!fb||!fn||!t)return null;
+    var p=rnLista(fb[0]['Código Predial de Rentas'])[0];if(!p||rnLista(fb[0]['Código Contribuyente de Rentas']).length||rnLista(fn[0]['Código Contribuyente de Rentas']).length)return null;
+    return [u.crc,p,t.map(function(r){return ['Apellido Paterno','Apellido Materno','Nombres','Razón Social'].map(function(c){return txt(r[c]).trim();});})];}).filter(Boolean);
+}
 function rnParaPredios(res){return (res||[]).filter(function(r){return (r.predio.e==='falta'||r.predio.e==='distinto')&&r.predio.nuevo.length;}).map(function(r){return [r.crc,r.predio.nuevo[0],(r.predio.debe||[])[0]||'',r.contrib.nuevo];});}
 /* Publicar un solo técnico: el servidor reemplaza el sector entero, así que se reenvía lo que ya estaba publicado de los demás. */
 function rnSoloTecnico(filas,previas,tec,tecDe,sectores){
@@ -5263,7 +5278,7 @@ function rnSoloTecnico(filas,previas,tec,tecDe,sectores){
 /* ===== RENTAS (pantalla) ===== */
 (function(){
   var RN={units:null,excel:'',arch:[],res:[],busy:false,nomKey:'',nomMsg:''},CAMPOS=['Código de Referencia Catastral','Código Predial de Rentas','Código Contribuyente de Rentas','Condición del Titular','Forma de Adquisición','Tipo de Documento','Tipo de Partida Registral','Número de Partida Registral','Clasificación Del Predio','Nro. Documento Identidad','RUC','Apellido Paterno','Apellido Materno','Nombres','Razón Social'];
-  var NOMBRES=Object.assign({partida:'Corregir la partida'},RN_EST),COLOR={pasado:'var(--green)',igual:'var(--text-dim)',falta:'var(--red)',distinto:'var(--red)',otro:'var(--red)',marca:'var(--text-mute)',visto:'var(--green)',sinmarca:'var(--amber)',codigo:'var(--amber)',partida:'var(--amber)',revisar:'var(--amber)',nomarcado:'var(--text-dim)',noesta:'var(--red)',sinreporte:'var(--text-dim)'};
+  var NOMBRES=Object.assign({partida:'Revisar SICUN: partida'},RN_EST),COLOR={pasado:'var(--green)',igual:'var(--text-dim)',falta:'var(--red)',distinto:'var(--red)',otro:'var(--red)',marca:'var(--text-mute)',visto:'var(--green)',sinmarca:'var(--amber)',codigo:'var(--amber)',partida:'var(--amber)',revisar:'var(--amber)',nomarcado:'var(--text-dim)',noesta:'var(--red)',sinreporte:'var(--text-dim)'};
   function ver(on){document.body.classList.toggle('rn-on',on);$('rnTabCmp').setAttribute('aria-pressed',String(!on));$('rnTabRen').setAttribute('aria-pressed',String(on));$('rnTabCmp').classList.toggle('on',!on);$('rnTabRen').classList.toggle('on',on);}
   $('rnTabCmp').addEventListener('click',function(){ver(false);});$('rnTabRen').addEventListener('click',function(){ver(true);});
   function dia(d){return d?d.slice(4,6)+'/'+d.slice(2,4)+'/20'+d.slice(0,2):'—';}
@@ -5291,14 +5306,14 @@ function rnSoloTecnico(filas,previas,tec,tecDe,sectores){
   function compararNombres(){return RN.nomP||(RN.nomP=nombres().finally(function(){RN.nomP=null;}));}
   async function nombres(){
     var k=$('rnClave').value.trim(),rep=rnRepartir(RN.arch),f=nomFirma();if(!RN.units||RN.nomKey===f)return;
-    var us=RN.units.filter(function(u){return u.mP||u.mC;}),q=rnParaNombres(us,rep),pr=rnParaPredios(rnCruzar(us.map(function(u){return Object.assign({},u,{ajenos:[],rentas:null});}),rep));if(!q.filas.length)return;
+    var us=RN.units.filter(function(u){return u.mP||u.mC;}),q=rnParaNombres(us,rep),pr=rnParaPredios(rnCruzar(us.map(function(u){return Object.assign({},u,{ajenos:[],rentas:null});}),rep)),cam=rnParaCampo(us,rep);if(!q.filas.length)return;
     if(!k){RN.nomMsg='⚠ Falta comparar los nombres con Rentas: escribe la clave en «Publicar en Pendientes». También se hace solo al publicar.';calcular();return;}
     $('rnDrvMsg').textContent='Comparando nombres con Rentas…';
     var viejo=false;try{var D={'150110':'COMAS','150112':'INDEPENDENCIA'},por={},n=0,m=new Map(),info=new Map();function de(c){return info.get(c)||info.set(c,{sug:{},inv:{},no:[],hecho:true}).get(c);}q.filas.forEach(function(x){de(x[0]);});q.filas.forEach(function(x){var d=D[x[0].slice(0,6)];if(d)(por[d]||(por[d]=[])).push(x);});
-      for(var d in por){var r=await pubPost(RN_API.split('?')[0],{accion:'compararNombres',k:k,distrito:d,filas:por[d],predios:pr.filter(function(x){return D[x[0].slice(0,6)]===d;})});if(!r.pistas)viejo=true;n+=r.comparados;r.malos.forEach(function(x){var c=rnCod(x[1]);(m.get(x[0])||m.set(x[0],[]).get(x[0])).push(c);if(x[2])de(x[0]).sug[c]=x[2].map(rnCod);if(x[3]&&x[3].length)de(x[0]).inv[c]=x[3].map(rnCod);});if(!r.sinDato)info.forEach(function(x){x.hecho=false;});(r.sinDato||[]).forEach(function(x){de(x[0]).no.push(rnCod(x[1]));});(r.pistas||[]).forEach(function(x){de(x[0]).pista=[x[1],rnCod(x[2])];});}
+      for(var d in por){var r=await pubPost(RN_API.split('?')[0],{accion:'compararNombres',k:k,distrito:d,filas:por[d],predios:pr.filter(function(x){return D[x[0].slice(0,6)]===d;}),enPredio:cam.filter(function(x){return D[x[0].slice(0,6)]===d;})});if(!r.campo)viejo=true;(r.campo||[]).forEach(function(x){de(x[0]).campo=[rnCod(x[1]),x[2],x[3].map(rnCod)];});n+=r.comparados;r.malos.forEach(function(x){var c=rnCod(x[1]);(m.get(x[0])||m.set(x[0],[]).get(x[0])).push(c);if(x[2])de(x[0]).sug[c]=x[2].map(rnCod);if(x[3]&&x[3].length)de(x[0]).inv[c]=x[3].map(rnCod);});if(!r.sinDato)info.forEach(function(x){x.hecho=false;});(r.sinDato||[]).forEach(function(x){de(x[0]).no.push(rnCod(x[1]));});(r.pistas||[]).forEach(function(x){de(x[0]).pista=[x[1],rnCod(x[2])];});}
       if(f!==nomFirma())return;RN.units.forEach(function(u){u.ajenos=m.get(u.crc)||[];u.rentas=info.get(u.crc)||null;});RN.nomKey=f;
-      RN.nomMsg='✓ Nombres comparados con Rentas: '+n+' códigos · '+m.size+' unidades con un contribuyente equivocado'+(q.sin?' · '+q.sin+' unidades sin reporte de Titulares':'')+'.'+(viejo?' ⚠ Con la v31 del script de Rentas también dice cuál es el código correcto.':'');
-    }catch(e){RN.nomMsg='⚠ No se compararon los nombres con Rentas: '+(/Acción no válida|^\s*</.test(e.message)?'el script de Rentas necesita la v31 y una nueva versión de la implementación':e.message)+'.';}
+      RN.nomMsg='✓ Nombres comparados con Rentas: '+n+' códigos · '+m.size+' unidades con un contribuyente que figura con otro nombre'+(q.sin?' · '+q.sin+' unidades sin reporte de Titulares':'')+'.'+(viejo?' ⚠ Falta la v32 del script de Rentas para detectar todo.':'');
+    }catch(e){RN.nomMsg='⚠ No se compararon los nombres con Rentas: '+(/Acción no válida|^\s*</.test(e.message)?'el script de Rentas necesita la v32 y una nueva versión de la implementación':e.message)+'.';}
     $('rnDrvMsg').textContent='';calcular();
   }
   function calcular(){
