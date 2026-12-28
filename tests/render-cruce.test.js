@@ -16,7 +16,7 @@ function armar(html){
 var opts={normalize:true,tolerance:true,ignoreTramite:true};var POLY_ACTIVE=null,POLYGONS=[],ACTIVE=null,CUR=0,DISTRICTS=[{board:[],c2:[],registro:null}];
 var FILTER_STATE={f:[new Set(),new Set(),new Set()],l:[new Set(),new Set(),new Set()]},CF_SEGS=[{id:'fLote'}],LOC_SEGS=[{id:'lLote'}];
 function BOARD_(){return CUR>=0?DISTRICTS[CUR].board:[];}function c2files(){return CUR<0?[]:(DISTRICTS[CUR].c2||[]);}
-function gapNow(){return {bloquea:false,gaps:[],avisos:[]};}function gapRender(){}function asgRender(){}function showErr(m){ERRORES.push(m);}var ERRORES=[];
+function detectPreset(){return null;}function gapNow(){return {bloquea:false,gaps:[],avisos:[]};}function gapRender(){}function asgRender(){}function showErr(m){ERRORES.push(m);}var ERRORES=[];
 function pasted(p){return DOM[p+'Paste'].value.split(/\\n/).filter(Boolean);}
 function filterActive(p){return FILTER_STATE[p][0].size>0||pasted(p).length>0;}
 function filterPass(k,p){return (!FILTER_STATE[p][0].size||FILTER_STATE[p][0].has(k.slice(6,8)))&&(!pasted(p).length||pasted(p).indexOf(k)>=0);}

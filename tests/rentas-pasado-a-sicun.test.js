@@ -78,6 +78,9 @@ assert.equal(T.rnPlan(fs2)[0].files.length,4);assert.deepEqual(j(T.rnPlan(fs2,u)
 // Publicar un solo técnico conserva a los demás del sector
 {const q=n=>({crc:crc(n),estado:'falta',predio:['','',''],contrib:['','',''],detalle:''}),de=c=>({[crc(1)]:'ANA',[crc(2)]:'LUIS',[crc(3)]:'LUIS'})[c]||'',S=['15011004'],ids=l=>j(l.map(f=>f.crc));
 assert.deepEqual(ids(T.rnSoloTecnico([q(1),q(2)],[q(3),q(1),q(9)],'ANA',de,S)),[crc(1),crc(3)]);assert.deepEqual(ids(T.rnSoloTecnico([q(1),q(2)],[],'ANA',de,S)),[crc(1)]);assert.deepEqual(ids(T.rnSoloTecnico([],[q(1),q(3)],'ANA',de,S)),[crc(3)]);assert.deepEqual(ids(T.rnSoloTecnico([],[q(3)],'ANA',de,['15011005'])),[]);}
+// NO REVISIÓN en el Excel subido a mano: no se cruza
+{const cab=['Código de Referencia Catastral','REVISADO POR','PREDIO','CONTRIBUYENTE','CÓDIGO CORRECTO','OBSERVACIONES','ENTRA A REVISIÓN'],f=(n,e)=>[crc(n),'ANA','CONFORME','CONFORME','','',e];
+assert.equal(T.rnUnidades([cab,f(1,'NO REVISIÓN'),f(2,'SÍ'),f(3,'')]).length,2);assert.equal(T.rnUnidades([cab.slice(0,6),f(1,'').slice(0,6)]).length,1);}
 // Sin reporte nuevo no se acusa nada
 assert.equal(T.rnCruzar(units,T.rnRepartir([{tipo:'UA',sector:'15011004',dia:'261201',mapa:lado(5)}]))[1].estado,'sinreporte');
 // Lo que publica el script de Rentas da el mismo resultado que el Excel

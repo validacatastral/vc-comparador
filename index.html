@@ -1190,8 +1190,9 @@ function mergeFiles(files){
   if(!files.length) return null;
   var seen=new Set(), rows=[], omitted=0;
   files.forEach(function(f){
-    var current=new Set();
+    var current=new Set(),llave=f.preset?f.preset.key:(detectPreset(f.headers)||{}).key;
     f.rows.forEach(function(r){
+      if(llave&&fueraDeRevision(r[llave]))return;
       var signature=JSON.stringify(f.headers.map(function(h){return r[h];}));
       if(seen.has(signature)) omitted++; else rows.push(r);
       current.add(signature);
@@ -4304,6 +4305,14 @@ function pubResultadoSicun(r){
   var rules=Array.from(new Set((s.match(/\bR\d+[A-Z]?\b/g)||[])));
   return label+(rules.length?': '+rules.join(', '):'');
 }
+/* Manzanas que no son nuestras: vienen dentro de un sector que sí descargamos, pero su polígono no está entre los aprobados.
+   Nunca entran a los conteos ni a los validadores, con o sin polígono elegido. Si se aprueba, quitar la línea.
+   261110292: Independencia, sector 49, manzanas 012 a 057. */
+var FUERA_REVISION=[{sector:'15011249',desde:12,hasta:57}];
+function fueraDeRevision(codigo){
+  var s=txt(codigo).replace(/\D/g,'');if(s.length<11)return false;
+  var mz=Number(s.slice(8,11));return FUERA_REVISION.some(function(f){return s.slice(0,8)===f.sector&&mz>=f.desde&&mz<=f.hasta;});
+}
 function c2rows(){
   var files=c2files(), keys=c2keys(), events=[];BOARD_().forEach(function(c){events=events.concat(c2events(c));});
   var gapState=gapNow(), gapIdx={};if(gapState&&!gapState.bloquea)gapState.gaps.forEach(function(g){gapIdx[g.sector+'|'+g.rep]=g;});
@@ -4318,6 +4327,7 @@ function c2rows(){
     var invalid=['APLICA','NO APLICA','OTRO CAMBIO'].indexOf(row.state)<0, code=c2resolve(row,keys), map=c2mapRow(row), level=map?map.level:(code.length===8?'LOTE':'CRC');
     var lotUbigeos=code.length===8?new Set(keys.filter(function(k){return k.slice(6,8)===code.slice(0,2);}).map(function(k){return k.slice(0,6);})):null;
     var lotCode=code.length===8?(lotUbigeos.size===1?Array.from(lotUbigeos)[0]+code:''):code.slice(0,14);
+    if(fueraDeRevision(code.length===24?code:lotCode))return;
     function sameLot(k){return code.length===8?k.slice(6,14)===code:(lotCode && k.slice(0,14)===lotCode);}
     var matching=keys.filter(function(k){return code.length===8||level==='LOTE'?sameLot(k):k===code || (k.length===14&&k===code.slice(0,14));});
     var filterKeys=matching.length?matching:(code.length===24?[code]:[]);
@@ -5025,8 +5035,9 @@ function rnUnidades(aoa){
   function col(n){var i=cab.indexOf(n);return i>=0?i:cab.findIndex(function(c){return c.indexOf(n+' (')===0;});}
   var C={crc:col('CODIGO DE REFERENCIA CATASTRAL'),tec:col('REVISADO POR'),mP:col('PREDIO'),mC:col('CONTRIBUYENTE'),corr:col('CODIGO CORRECTO'),obs:col('OBSERVACIONES')};
   var falta=Object.keys(C).filter(function(k){return C[k]<0;});if(falta.length)return null;
+  var entra=col('ENTRA A REVISION'); /* NO REVISIÓN: sigue en el Excel, pero no se cruza */
   function g(r,k){return txt(r[C[k]]).trim();}
-  return aoa.slice(1).map(function(r){return {crc:g(r,'crc').replace(/\D/g,''),tec:rnNorm(g(r,'tec')),mP:rnNorm(g(r,'mP')),mC:rnNorm(g(r,'mC')),corr:g(r,'corr'),obs:g(r,'obs')};}).filter(function(u){return u.crc.length===24;});
+  return aoa.slice(1).filter(function(r){return entra<0||!/^NO\b/.test(rnNorm(r[entra]));}).map(function(r){return {crc:g(r,'crc').replace(/\D/g,''),tec:rnNorm(g(r,'tec')),mP:rnNorm(g(r,'mP')),mC:rnNorm(g(r,'mC')),corr:g(r,'corr'),obs:g(r,'obs')};}).filter(function(u){return u.crc.length===24;});
 }
 /* Lo mismo, desde los datos que publica el script Informe Rentas (v22): [crc, técnico, marca predio, marca contribuyente, predio, contribuyentes, qué movió, titulares que Rentas da al predio final (v23), revisado en SICUN (v24): 0, 1 = casilla sin sustento, [fecha, huella]] */
 function rnUnidadesApi(lista){
