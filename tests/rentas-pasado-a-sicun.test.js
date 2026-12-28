@@ -92,7 +92,7 @@ assert.equal(T.rnUnidades([cab,f(1,'NO REVISIÓN'),f(2,'SÍ'),f(3,'')]).length,2
 // Nombres: qué se pregunta y qué pasa con la respuesta (CONFORME sin cambios también sale)
 {const pr=(id,c,n)=>({[K]:crc(1),'Nro. Documento Identidad':id,'Código Contribuyente de Rentas':c,'Apellido Paterno':n,'Apellido Materno':'','Nombres':'ANA','Razón Social':''}),us=(mC,cc)=>T.rnUnidadesApi([[crc(1),'ANA','CONFORME',mC,'',cc||[],[],['5']]]),
 R=T.rnRepartir(['261201','261223'].flatMap(d=>[{tipo:'UA',sector:'15011004',dia:d,mapa:T.rnMapa([fila(1,'0100','5, 6')])},{tipo:'TIT',sector:'15011004',dia:d,mapa:T.rnMapa([pr('12345678','0005','PEREZ'),pr('87654321','6','RUIZ')])}]));
-const q=j(T.rnParaNombres(us('CONFORME'),R));assert.deepEqual(q,{filas:[[crc(1),'5',[['PEREZ','','ANA','']],[['RUIZ','','ANA','']]],[crc(1),'6',[['RUIZ','','ANA','']],[['PEREZ','','ANA','']]]],sin:0});assert(!JSON.stringify(q).includes('12345678'),'sin documentos');
+const q=j(T.rnParaNombres(us('CONFORME'),R));assert.deepEqual(q,{filas:[[crc(1),'5',[['PEREZ','','ANA','']],[['RUIZ','','ANA','']]],[crc(1),'6',[['RUIZ','','ANA','']],[['PEREZ','','ANA','']]]],sin:0,duenos:[]});assert(!JSON.stringify(q).includes('12345678'),'sin documentos');
 const con=(mC,aj,cc)=>{const u=us(mC,cc);u[0].ajenos=aj;return T.rnCruzar(u,R)[0];};
 assert.equal(con('CONFORME',[]).estado,'igual');let x=con('CONFORME',['6']);assert.equal(x.estado,'otro');assert.match(x.extra[0],/contribuyente 6 figura con otro nombre, y no encontré/);assert.deepEqual(j(x.excel),['CONFORME','ACTUALIZAR CÓDIGO','C: 5','luego']);
 assert.equal(con('CONFORME',['99']).estado,'igual');                                       // ese código ya no está en SICUN
@@ -114,6 +114,19 @@ assert.deepEqual(j(x.titular),['cambio','5']);                                  
 let y=cot('SIN CÓDIGO',[['1','5'],['2',''],['3','']],[['1',''],['2',''],['3','']]);assert.equal(y.estado,'otro');assert.deepEqual(j(y.titular),['sigue','5']);assert.deepEqual(j(y.excel),['CONFORME','INCOMPLETO','','luego']);assert.match(y.extra[0],/Si lo es: vuelve a poner 5.*Si no lo es/);
 y=cot('INCOMPLETO',[['1','5'],['2','']],[['1','5'],['2','']]);assert.equal(y.estado,'igual');  // corregido: ya no avisa
 y=cot('SIN CÓDIGO',[['1','5'],['2','']],[['1',''],['2','']],{},['5']);assert.deepEqual(j(y.titular),['ajeno','5']);}
+// Lo que depende del titular se responde con el reporte (los dueños de Rentas son ['7'])
+{const c0=(mC,cods,duenos,tit,sust)=>{const p=cods.map((c,i)=>per(String(i+1),c)),u=T.rnUnidadesApi([[crc(1),'ANA','CONFORME',mC,'',[],[],tit||['7']]]);u[0].ajenos=[];u[0].sust=!!sust;u[0].rentas={hecho:cods.some(Boolean),sug:{},inv:{},no:[],duenos};
+ return T.rnCruzar(u,T.rnRepartir(['261201','261223'].flatMap(d=>[{tipo:'UA',sector:'15011004',dia:d,mapa:T.rnMapa([fila(1,'100',cods.filter(Boolean).join(','))])},{tipo:'TIT',sector:'15011004',dia:d,mapa:T.rnMapa(p)}])))[0];};
+let z=c0('CONFORME',['',''],{7:0});assert.equal(z.estado,'codigo');assert.deepEqual(j(z.excel),['CONFORME','DISTINTO TITULAR','','si']);assert.equal(z.resp,true);
+z=c0('CONFORME',['',''],{7:1});assert.equal(z.estado,'otro');assert.deepEqual(j(z.excel),['CONFORME','ACTUALIZAR CÓDIGO','C: 7','luego']);
+z=c0('CONFORME',['',''],{7:2});assert.equal(z.estado,'igual');assert.equal(z.resp,false);                  // parecido: no se afirma nada y Rentas conserva su aviso
+z=c0('CONFORME',['',''],undefined);assert.equal(z.resp,false);                                             // script anterior
+z=c0('CONFORME',['','']  ,{},[]);assert.deepEqual(j(z.excel),['CONFORME','SIN CÓDIGO','','si']);
+z=c0('CONFORME',['5'],{},['7']);assert.equal(z.estado,'codigo');assert.equal(z.excel[1],'DISTINTO TITULAR');
+z=c0('CONFORME',['5'],{},['5','7']);assert.equal(z.estado,'igual');assert.equal(z.resp,true);              // el otro dueño de Rentas no es titular en SICUN
+z=c0('CONFORME',['5',''],{7:1},['5','7']);assert.equal(z.estado,'otro');assert.equal(z.excel[2],'C: 5, 7');
+z=c0('DISTINTO TITULAR',['5'],{},['5']);assert.equal(z.excel[1],'CONFORME');
+z=c0('CONFORME',['5'],{},['7'],true);assert.equal(z.estado,'igual');}                                      // ya sustentado: no se vuelve a pedir
 x=cx('CORREGIR CÓDIGO','CONFORME',['200',[]],['8','',[['1','']]],['200','',[['1','']]],{campo:['8',1,['200']]});assert.equal(x.estado,'otro');assert.match(x.extra[0],/campo de predio.*8 figura.*su predio es 200/);assert.deepEqual(j(x.excel),['CORREGIR CÓDIGO','ACTUALIZAR CÓDIGO','P: 200 C: 8','luego']);
 x=cx('SIN CÓDIGO','SIN CÓDIGO',['',[]],['8','',[['1','']]],['','',[['1','']]],{campo:['8',0,['200']]});assert.equal(x.estado,'revisar');assert.match(x.extra[0],/mismos apellidos/);assert.deepEqual(j(x.excel),['CORREGIR CÓDIGO','SIN CÓDIGO','P: 200','luego']);
 x=cx('CORREGIR CÓDIGO','CONFORME',['200',[]],A,A,{});assert.equal(x.estado,'falta');assert.equal(x.excel,null);assert.deepEqual(j(T.rnParaPredios([x])),[[crc(1),'100','200',['5']]]);}

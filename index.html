@@ -5041,7 +5041,7 @@ function rnUnidades(aoa){
 }
 /* Lo mismo, desde los datos que publica el script Informe Rentas (v22): [crc, técnico, marca predio, marca contribuyente, predio, contribuyentes, qué movió, titulares que Rentas da al predio final (v23), revisado en SICUN (v24): 0, 1 = casilla sin sustento, [fecha, huella]] */
 function rnUnidadesApi(lista){
-  return (Array.isArray(lista)?lista:[]).map(function(a){return {crc:txt(a[0]).replace(/\D/g,''),tec:rnNorm(a[1]),mP:rnNorm(a[2]),mC:rnNorm(a[3]),corr:'',obs:'',codigos:{predio:rnCod(a[4]),contribs:(a[5]||[]).map(rnCod).filter(Boolean).sort()},mov:(a[6]||[]).map(String),tit:Array.isArray(a[7])?a[7].map(rnCod).filter(Boolean):null,visto:Array.isArray(a[8])&&/^\d{6}$/.test(a[8][0])?String(a[8][0]):a[8]===1?'sin':''};}).filter(function(u){return u.crc.length===24;});
+  return (Array.isArray(lista)?lista:[]).map(function(a){return {crc:txt(a[0]).replace(/\D/g,''),firma:JSON.stringify([a[2],a[3],a[4],a[5]||[]]),tec:rnNorm(a[1]),mP:rnNorm(a[2]),mC:rnNorm(a[3]),corr:'',obs:'',codigos:{predio:rnCod(a[4]),contribs:(a[5]||[]).map(rnCod).filter(Boolean).sort()},mov:(a[6]||[]).map(String),tit:Array.isArray(a[7])?a[7].map(rnCod).filter(Boolean):null,visto:Array.isArray(a[8])&&/^\d{6}$/.test(a[8][0])?String(a[8][0]):a[8]===1?'sin':''};}).filter(function(u){return u.crc.length===24;});
 }
 /* Qué más dice la observación que movió. Solo cuenta con un verbo de cambio en el texto; "según partida…" a secas no declara nada. */
 var RN_GRUPOS=[
@@ -5167,6 +5167,19 @@ function rnCruzar(units,rep){
         jc={e:'otro',debe:null,nota:'Parece que el contribuyente estaba escrito en el campo de predio: en Rentas '+ca[0]+' figura con el nombre de tu titular'+(pre?' y su predio es '+pre:', con los predios '+ca[2].join(', '))+'. SICUN no tiene contribuyente'+(pn.length?'':' ni predio')+'. Verifica la dirección y, si es así, ponlo'+(pn.length?'':'s')+' en SICUN.'};}
       else if(!pn.length){if(pre)meta.p=[pre];jc={e:'revisar',debe:null,nota:'El número que estaba como predio, '+ca[0]+', es en Rentas el contribuyente de alguien con los mismos apellidos que tu titular, con predio '+ca[2].join(', ')+'. Puede ser el dueño anterior: compara la dirección. Si es esta unidad, pon ese predio en SICUN y deja el contribuyente vacío.'};}
     }
+    /* Lo que depende de quién es el titular se responde aquí, con el reporte de SICUN; el apartado de Rentas ya no lo pregunta */
+    var re=(tn||[]).filter(rnReal),sc=re.filter(function(r){return !rnLista(r['Código Contribuyente de Rentas']).length;}),tt=tit||[],du=RN0.duenos||{},faltaD=tt.filter(function(c){return cn.indexOf(c)<0;}),sabe=!sc.length||faltaD.every(function(c){return du[c]===0||du[c]===1;}),otro=tt.length>2?'otras personas':tt.join(', ');
+    if(tit&&re.length&&!u.sust&&['igual','pasado'].indexOf(o.predio.e)>=0&&!ajeno.length&&!meta.c&&jc.e==='igual'&&rnIgual(cb,cn)){
+      var su=sc.length?faltaD.filter(function(c){return du[c]===1;}):[];
+      if(u.mC==='CONFORME'&&su.length){meta.c=cn.concat(su).sort();jc={e:'otro',debe:null,nota:'En Rentas el contribuyente '+su.join(', ')+' figura con el nombre de un titular que en SICUN está sin código. Verifica DNI o dirección y, si es la misma persona, ponlo en SICUN.'};}
+      else if(u.mC==='CONFORME'&&!cn.length&&!tt.length){meta.mC='SIN CODIGO';jc={e:'codigo',debe:null,nota:'Marcaste CONFORME en CONTRIBUYENTE, pero en SICUN ningún titular tiene código. Según SICUN, en tu Excel va SIN CÓDIGO.'};}
+      else if(u.mC==='CONFORME'&&!cn.length&&sabe){meta.mC='DISTINTO TITULAR';jc={e:'codigo',debe:null,nota:'Marcaste CONFORME en CONTRIBUYENTE, pero en SICUN ningún titular tiene código. En Rentas el predio está a nombre de '+otro+', que no es titular en SICUN. Según SICUN, en tu Excel va DISTINTO TITULAR.'};}
+      else if(u.mC==='CONFORME'&&cn.length&&tt.length&&todosSuyos&&sabe&&!cn.some(function(c){return tt.indexOf(c)>=0;})){meta.mC='DISTINTO TITULAR';jc={e:'codigo',debe:null,nota:'El contribuyente '+cn.join(', ')+' está bien: es de tu titular. Pero en Rentas el predio está a nombre de '+otro+'. En tu Excel va DISTINTO TITULAR.'};}
+      else if(u.mC==='DISTINTO TITULAR'&&cn.length&&todosSuyos&&tt.length&&cn.every(function(c){return tt.indexOf(c)>=0;})&&tt.every(function(c){return cn.indexOf(c)>=0;})){meta.mC='CONFORME';jc={e:'codigo',debe:null,nota:'Marcaste DISTINTO TITULAR, pero en Rentas el predio está a nombre de tu mismo titular ('+cn.join(', ')+'). En tu Excel va CONFORME.'};}
+    }
+    /* ¿El reporte alcanzó para responder? Si no, el apartado de Rentas conserva su aviso */
+    var dud=(RN0.no||[]).some(function(c){return cn.indexOf(c)>=0;});
+    o.resp=!!(tn&&u.firma&&(u.mC==='SIN CODIGO'?o.titular||!cb.length||cn.length&&RN0.hecho:tit&&re.length&&!dud&&(sabe||['CONFORME','DISTINTO TITULAR'].indexOf(u.mC)<0)&&(RN0.hecho||!cn.length)));
     /* De quién es cada predio en Rentas: a veces el que está mal es el Excel */
     var pi=R0.pista,SI=pn.join(', '),EX=k.predio||'';
     if(pi&&(o.predio.e==='falta'||o.predio.e==='distinto')){
@@ -5193,6 +5206,7 @@ function rnCruzar(units,rep){
 }
 /* Qué elegir en el Excel cuando SICUN quede como debe: [PREDIO, CONTRIBUYENTE, CÓDIGO CORRECTO, cuándo] o null si el Excel ya está bien.
    cuándo: 'ya' = corregir ahora; 'si' = solo si lo de SICUN está bien; 'luego' = junto con el cambio en SICUN. */
+function rnReal(r){var p=rnPersona(r);return !!p&&!/^N+( N+)*$/.test(p);}
 /* Cotitularidad en la que a alguien le falta código (sin contar a quien se le va a devolver el suyo) = INCOMPLETO */
 function rnFaltaUno(B,tb,tn,devolver){
   if(!tn||!/COTITULAR/.test(rnNorm((B||{})['Condición del Titular'])))return false;
@@ -5209,6 +5223,7 @@ function rnDesplegables(u,k,o,meta,tit,faltaUno){
   if(!fc.length)mC=bien?mC:'SIN CODIGO';
   else if(rnIgual(fc,C.base))mC=bien&&CAMBIO.indexOf(mC)<0||['DISTINTO TITULAR','INCOMPLETO'].indexOf(mC)>=0?mC:faltaUno?'INCOMPLETO':mC==='CONFORME'?mC:tit&&tit.length&&!tit.some(function(c){return fc.indexOf(c)>=0;})?'DISTINTO TITULAR':'CONFORME';
   else mC=bien&&mC==='DISTINTO TITULAR'?mC:CAMBIO.indexOf(mC)>=0?mC:'ACTUALIZAR CODIGO';
+  if(meta.mC)mC=meta.mC;
   var cp=CAMBIO.indexOf(mP)>=0?fp.join(', '):'',cc=CAMBIO.indexOf(mC)>=0||(mC==='DISTINTO TITULAR'&&fc.length&&!rnIgual(fc,C.base))?fc.join(', '):'';
   var igual=mP===u.mP&&mC===u.mC&&(!cp||cp===k.predio)&&(CAMBIO.indexOf(mC)<0||rnIgual(fc,k.contribs));
   if(igual)return null;
@@ -5262,13 +5277,16 @@ function rnRepartir(archivos){
 function rnMapa(rows){var m=new Map();rows.forEach(function(r){var k=txt(r['Código de Referencia Catastral']).replace(/\D/g,'');if(k.length!==24)return;var l=m.get(k);if(l)l.push(r);else{l=[r];m.set(k,l);if(!m.has('~'+k.slice(0,23)))m.set('~'+k.slice(0,23),l);}});return m;}
 /* Lo que se pregunta al script de Rentas: [crc, código, personas que lo tienen, las demás de la unidad]; persona = [paterno, materno, nombres, razón social], sin documentos. */
 function rnParaNombres(units,rep){
-  var filas=[],sin=0;(units||[]).forEach(function(u){var S=(rep[u.crc.slice(0,8)]||{}).nuevo,m=S&&S.TIT,t=m&&(m.get(u.crc)||m.get('~'+u.crc.slice(0,23)));if(!S||!S.UA)return;if(!t){sin++;return;}
+  var filas=[],sin=0,due=[];(units||[]).forEach(function(u){var S=(rep[u.crc.slice(0,8)]||{}).nuevo,m=S&&S.TIT,t=m&&(m.get(u.crc)||m.get('~'+u.crc.slice(0,23)));if(!S||!S.UA)return;if(!t){sin++;return;}
     function per(r){return ['Apellido Paterno','Apellido Materno','Nombres','Razón Social'].map(function(c){return txt(r[c]).trim();});}
     var cods=new Set();t.forEach(function(r){rnLista(r['Código Contribuyente de Rentas']).forEach(function(c){cods.add(c);});});
     var B=(rep[u.crc.slice(0,8)]||{}).base||{},tb=B.TIT&&(B.TIT.get(u.crc)||B.TIT.get('~'+u.crc.slice(0,23))),cb=new Set();(tb||[]).forEach(function(r){rnLista(r['Código Contribuyente de Rentas']).forEach(function(c){cb.add(c);});});
     rnBorrados(Array.from(cb),Array.from(cods),tb,t).forEach(function(c){filas.push([u.crc,c,tb.filter(function(r){return rnLista(r['Código Contribuyente de Rentas']).indexOf(c)>=0;}).map(per),[]]);});
-    cods.forEach(function(c){function con(r){return rnLista(r['Código Contribuyente de Rentas']).indexOf(c)>=0;}filas.push([u.crc,c,t.filter(con).map(per),t.filter(function(r){return !con(r);}).map(per)]);});});
-  return {filas:filas,sin:sin};
+    cods.forEach(function(c){function con(r){return rnLista(r['Código Contribuyente de Rentas']).indexOf(c)>=0;}filas.push([u.crc,c,t.filter(con).map(per),t.filter(function(r){return !con(r);}).map(per)]);});
+    /* Dueños del predio en Rentas que SICUN no tiene: ¿alguno es un titular que está sin código? */
+    var sinC=t.filter(function(r){return rnReal(r)&&!rnLista(r['Código Contribuyente de Rentas']).length;});
+    if(sinC.length&&(u.mC==='CONFORME'||u.mC==='DISTINTO TITULAR')&&u.mP!=='SIN CODIGO')(u.tit||[]).slice(0,40).forEach(function(c){if(!cods.has(c))due.push([u.crc,c,sinC.map(per)]);});});
+  return {filas:filas,sin:sin,duenos:due};
 }
 /* Predios que no coinciden con el Excel, para saber de quién es cada uno en Rentas: [crc, predio SICUN, predio Excel, contribuyentes de SICUN]. */
 /* Unidades sin contribuyente antes ni ahora: ¿el número que estaba como predio es en realidad el contribuyente? [crc, código, titulares] */
@@ -5315,14 +5333,14 @@ function rnSoloTecnico(filas,previas,tec,tecDe,sectores){
   function compararNombres(){return RN.nomP||(RN.nomP=nombres().finally(function(){RN.nomP=null;}));}
   async function nombres(){
     var k=$('rnClave').value.trim(),rep=rnRepartir(RN.arch),f=nomFirma();if(!RN.units||RN.nomKey===f)return;
-    var us=RN.units.filter(function(u){return u.mP||u.mC;}),q=rnParaNombres(us,rep),pr=rnParaPredios(rnCruzar(us.map(function(u){return Object.assign({},u,{ajenos:[],rentas:null});}),rep)),cam=rnParaCampo(us,rep);if(!q.filas.length)return;
+    var us=RN.units.filter(function(u){return u.mP||u.mC;}),q=rnParaNombres(us,rep),pr=rnParaPredios(rnCruzar(us.map(function(u){return Object.assign({},u,{ajenos:[],rentas:null});}),rep)),cam=rnParaCampo(us,rep);if(!q.filas.length&&!q.duenos.length)return;
     if(!k){RN.nomMsg='⚠ Falta comparar los nombres con Rentas: escribe la clave en «Publicar en Pendientes». También se hace solo al publicar.';calcular();return;}
     $('rnDrvMsg').textContent='Comparando nombres con Rentas…';
-    var viejo=false;try{var D={'150110':'COMAS','150112':'INDEPENDENCIA'},por={},n=0,m=new Map(),info=new Map();function de(c){return info.get(c)||info.set(c,{sug:{},inv:{},no:[],hecho:true}).get(c);}q.filas.forEach(function(x){de(x[0]);});q.filas.forEach(function(x){var d=D[x[0].slice(0,6)];if(d)(por[d]||(por[d]=[])).push(x);});
-      for(var d in por){var r=await pubPost(RN_API.split('?')[0],{accion:'compararNombres',k:k,distrito:d,filas:por[d],predios:pr.filter(function(x){return D[x[0].slice(0,6)]===d;}),enPredio:cam.filter(function(x){return D[x[0].slice(0,6)]===d;})});if(!r.campo)viejo=true;(r.campo||[]).forEach(function(x){de(x[0]).campo=[rnCod(x[1]),x[2],x[3].map(rnCod)];});n+=r.comparados;r.malos.forEach(function(x){var c=rnCod(x[1]);(m.get(x[0])||m.set(x[0],[]).get(x[0])).push(c);if(x[2])de(x[0]).sug[c]=x[2].map(rnCod);if(x[3]&&x[3].length)de(x[0]).inv[c]=x[3].map(rnCod);});if(!r.sinDato)info.forEach(function(x){x.hecho=false;});(r.sinDato||[]).forEach(function(x){de(x[0]).no.push(rnCod(x[1]));});(r.pistas||[]).forEach(function(x){de(x[0]).pista=[x[1],rnCod(x[2])];});}
+    var viejo=false;try{var D={'150110':'COMAS','150112':'INDEPENDENCIA'},por={},n=0,m=new Map(),info=new Map();function de(c){return info.get(c)||info.set(c,{sug:{},inv:{},no:[],hecho:false}).get(c);}q.filas.forEach(function(x){de(x[0]).hecho=true;});q.filas.forEach(function(x){var d=D[x[0].slice(0,6)];if(d)(por[d]||(por[d]=[])).push(x);});
+      for(var d in por){var r=await pubPost(RN_API.split('?')[0],{accion:'compararNombres',k:k,distrito:d,filas:por[d],predios:pr.filter(function(x){return D[x[0].slice(0,6)]===d;}),duenos:q.duenos.filter(function(x){return D[x[0].slice(0,6)]===d;}),enPredio:cam.filter(function(x){return D[x[0].slice(0,6)]===d;})});if(!r.duenos)viejo=true;(r.duenos||[]).forEach(function(x){var i=de(x[0]);(i.duenos=i.duenos||{})[rnCod(x[1])]=x[2];});(r.campo||[]).forEach(function(x){de(x[0]).campo=[rnCod(x[1]),x[2],x[3].map(rnCod)];});n+=r.comparados;r.malos.forEach(function(x){var c=rnCod(x[1]);(m.get(x[0])||m.set(x[0],[]).get(x[0])).push(c);if(x[2])de(x[0]).sug[c]=x[2].map(rnCod);if(x[3]&&x[3].length)de(x[0]).inv[c]=x[3].map(rnCod);});if(!r.sinDato)info.forEach(function(x){x.hecho=false;});(r.sinDato||[]).forEach(function(x){de(x[0]).no.push(rnCod(x[1]));});(r.pistas||[]).forEach(function(x){de(x[0]).pista=[x[1],rnCod(x[2])];});}
       if(f!==nomFirma())return;RN.units.forEach(function(u){u.ajenos=m.get(u.crc)||[];u.rentas=info.get(u.crc)||null;});RN.nomKey=f;
-      RN.nomMsg='✓ Nombres comparados con Rentas: '+n+' códigos · '+m.size+' unidades con un contribuyente que figura con otro nombre'+(q.sin?' · '+q.sin+' unidades sin reporte de Titulares':'')+'.'+(viejo?' ⚠ Falta la v32 del script de Rentas para detectar todo.':'');
-    }catch(e){RN.nomMsg='⚠ No se compararon los nombres con Rentas: '+(/Acción no válida|^\s*</.test(e.message)?'el script de Rentas necesita la v32 y una nueva versión de la implementación':e.message)+'.';}
+      RN.nomMsg='✓ Nombres comparados con Rentas: '+n+' códigos · '+m.size+' unidades con un contribuyente que figura con otro nombre'+(q.sin?' · '+q.sin+' unidades sin reporte de Titulares':'')+'.'+(viejo?' ⚠ Falta la v36 del script de Rentas para detectar todo.':'');
+    }catch(e){RN.nomMsg='⚠ No se compararon los nombres con Rentas: '+(/Acción no válida|^\s*</.test(e.message)?'el script de Rentas necesita la v36 y una nueva versión de la implementación':e.message)+'.';}
     $('rnDrvMsg').textContent='';calcular();
   }
   function calcular(){
@@ -5364,9 +5382,9 @@ function rnSoloTecnico(filas,previas,tec,tecDe,sectores){
   /* Lo que se publica: solo CRC, resultado, códigos y un texto fijo. Sin observaciones, nombres ni DNI. */
   function paquetes(){
     var rep=rnRepartir(RN.arch),D={'150110':'COMAS','150112':'INDEPENDENCIA'},por={};
-    Object.keys(rep).forEach(function(s){var S=rep[s],d=D[s.slice(0,6)];if(!d||!S.diaBase||!S.diaNuevo||!RN.res.some(function(r){return r.crc.slice(0,8)===s;}))return;(por[d]||(por[d]={accion:'publicarSicun',distrito:d,sectores:[],filas:[],titular:[]})).sectores.push({sector:s,antes:S.diaBase,ahora:S.diaNuevo});});
+    Object.keys(rep).forEach(function(s){var S=rep[s],d=D[s.slice(0,6)];if(!d||!S.diaBase||!S.diaNuevo||!RN.res.some(function(r){return r.crc.slice(0,8)===s;}))return;(por[d]||(por[d]={accion:'publicarSicun',distrito:d,sectores:[],filas:[],titular:[],resp:[]})).sectores.push({sector:s,antes:S.diaBase,ahora:S.diaNuevo});});
     function tres(x){return [x.base.join(', '),x.debe?x.debe.join(', '):null,x.nuevo.join(', ')];}
-    RN.res.forEach(function(r){var p=por[D[r.crc.slice(0,6)]];if(p&&r.titular&&p.sectores.some(function(x){return x.sector===r.crc.slice(0,8);}))p.titular.push([r.crc].concat(r.titular));if(!p||['pasado','igual','nomarcado','sinreporte'].indexOf(r.estado)>=0)return;p.filas.push({crc:r.crc,estado:r.estado,predio:tres(r.predio),contrib:tres(r.contrib),detalle:detalle(r),excel:r.excel});});
+    RN.res.forEach(function(r){var p=por[D[r.crc.slice(0,6)]];if(p&&r.titular&&p.sectores.some(function(x){return x.sector===r.crc.slice(0,8);}))p.titular.push([r.crc].concat(r.titular));if(p&&r.resp&&p.sectores.some(function(x){return x.sector===r.crc.slice(0,8);}))p.resp.push([r.crc,r.firma]);if(!p||['pasado','igual','nomarcado','sinreporte'].indexOf(r.estado)>=0)return;p.filas.push({crc:r.crc,estado:r.estado,predio:tres(r.predio),contrib:tres(r.contrib),detalle:detalle(r),excel:r.excel});});
     return Object.keys(por).map(function(d){return por[d];});
   }
   try{$('rnClave').value=localStorage.getItem('vc-cmp-rentas-key')||sessionStorage.getItem('vc-cmp-rentas-key')||'';$('rnRec').checked=!!localStorage.getItem('vc-cmp-rentas-key');}catch(e){}
@@ -5380,6 +5398,7 @@ function rnSoloTecnico(filas,previas,tec,tecDe,sectores){
     var tec=$('rnTec').value,solo=$('rnSolo').checked,mapa=new Map((RN.units||[]).map(function(u){return [u.crc,u.tec];})),nuevas=0;
     for(var i=0;i<l.length;i++){try{
       nuevas=l[i].filas.length;
+      if(tec)l[i].resp=l[i].resp.filter(function(x){return mapa.get(x[0])===tec;}); /* lo de los demás no se recalculó: conservan su aviso en Rentas */
       if(tec){var ids=l[i].sectores.map(function(x){return x.sector;}),prev=[];nuevas=l[i].filas.filter(function(f){return mapa.get(f.crc)===tec;}).length;
         if(!solo){var res=await fetch(RN_API+'&_='+Date.now(),{cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(60000)}),y=await res.json();if(!y.ok)throw new Error('no se pudo leer lo ya publicado; no se envió nada');prev=((y.sicun||{})[l[i].distrito]||{}).filas||[];}
         l[i].filas=rnSoloTecnico(l[i].filas,prev,tec,function(c){return mapa.get(c)||'';},ids);}
@@ -5399,7 +5418,7 @@ function rnSoloTecnico(filas,previas,tec,tecDe,sectores){
     var dist=$('rnDist').value,t=$('rnXlsTxt');t.textContent='Leyendo…';$('rnXlsMan').hidden=true;
     try{var res=await fetch(RN_API,{cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(60000)}),d=await res.json(),D=d.ok&&d.distritos&&d.distritos[dist],u=rnUnidadesApi(D&&D.revision);
       if(!u.length)throw new Error('el script de Rentas todavía no publica lo marcado (hace falta la v22 y Actualizar avance)');
-      RN.units=u;RN.excel='en línea, actualizado '+txt(D.publicado);t.textContent='✓ Leído en línea · '+u.length+' unidades · actualizado '+txt(D.publicado);
+      var sus=new Set((D.filas||[]).filter(function(f){return (f.revisado||[]).length;}).map(function(f){return f.crc;}));u.forEach(function(x){x.sust=sus.has(x.crc);});RN.units=u;RN.excel='en línea, actualizado '+txt(D.publicado);t.textContent='✓ Leído en línea · '+u.length+' unidades · actualizado '+txt(D.publicado);
     }catch(e){RN.units=null;RN.excel='';t.textContent='No se pudo leer en línea: '+(e&&e.name==='TimeoutError'?'tardó demasiado':e&&e.message||e)+'.';$('rnXlsMan').hidden=false;}
   }
   function enlace(){$('rnXlsLink').href='https://docs.google.com/spreadsheets/d/'+EXCEL[$('rnDist').value]+'/export?format=xlsx';}
