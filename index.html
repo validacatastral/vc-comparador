@@ -5119,6 +5119,7 @@ function rnPersonas(filas){return (filas||[]).map(rnPersona).filter(Boolean).sor
 function rnSigue(tb,tn,c){function con(f){return (f||[]).filter(function(r){return rnLista(r['Código Contribuyente de Rentas']).indexOf(c)>=0;}).map(rnPersona);}var a=con(tb);return con(tn).some(function(p){return p&&a.indexOf(p)>=0;});}
 var RN_PARTIDA={R2:'escritura pública o partida con datos incompletos',R2P:'dice poseedor y tiene escritura pública',R3A:'un CÓDIGO DE PREDIO lleva P y 8 dígitos',R3B:'una PARTIDA ELECTRÓNICA lleva 8 dígitos',R3C:'número de ficha mal escrito',R3F:'ficha con 8 dígitos'};
 /* units: rnUnidades · rep: {SS:{base:{UA:Map,TIT:Map},nuevo:{UA:Map,TIT:Map}}}; cada Map: crc → [filas] */
+function rnMalEscrito(v){return /\d/.test(txt(v))&&/[^\d\s]/.test(txt(v).toUpperCase().replace(/^\s*(?:S\s*[MN]\s*P?|I\s*[NM])/,''));}
 function rnCruzar(units,rep){
   function busca(m,crc){if(!m)return null;return m.get(crc)||m.get('~'+crc.slice(0,23))||null;}
   return units.map(function(u){
@@ -5131,6 +5132,11 @@ function rnCruzar(units,rep){
     var k=u.codigos||rnCorrecto(u.corr,u.mP,u.mC),pn=cod(fn),cn=con(fn);
     var A=fb?fb[0]:{},B=fn[0],mov=u.mov||rnMovio(u.obs,o.smz),tb=busca(b.TIT,u.crc),tn=busca(n.TIT,u.crc),cambioTit=tb&&tn?!rnIgual(rnPersonas(tb),rnPersonas(tn)):null,tit=u.tit?(u.mP==='SIN CODIGO'?[]:u.tit):null; /* sin predio en Rentas no hay titular que comparar */
     o.predio=Object.assign(rnJuzga(u.mP,pb,k.predio?[k.predio]:[],pn),{base:pb,nuevo:pn});
+    /* El número es el mismo, pero estaba escrito con comillas, puntos o letras: CORREGIR está bien marcado, y se avisa si en SICUN sigue así */
+    if(RN_CAMBIA.indexOf(u.mP)>=0&&o.predio.e==='pasado'){
+      if(fb&&rnMalEscrito(fb[0]['Código Predial de Rentas']))o.predio.mal=true;
+      if(rnMalEscrito(fn[0]['Código Predial de Rentas']))o.predio=Object.assign(o.predio,{e:'revisar',debe:null,mal:true,nota:'En SICUN el predio '+pn.join(', ')+' sigue escrito con comillas, puntos u otros signos. Bórralo y escribe solo los números. Tu Excel está bien.'});
+    }
     var suyos=tb&&tn&&cn.length>0&&cn.every(function(c){return rnSigue(tb,tn,c);});
     var jc=u.mC==='DISTINTO TITULAR'||u.mC==='INCOMPLETO'?rnJuzgaTitular(u.mC,cb,cn,tit,suyos&&rnIgual(cb,cn)?false:cambioTit):rnJuzga(u.mC,cb,k.contribs,cn);
     /* Rentas ya confirmó por nombre que el código es de un titular de la unidad */
@@ -5218,7 +5224,7 @@ function rnDesplegables(u,k,o,meta,tit,faltaUno){
   if(!u.mP||!u.mC||o.estado==='noesta')return null;
   var P=o.predio,C=o.contrib,CAMBIO=['CORREGIR CODIGO','ACTUALIZAR CODIGO'],mal=function(x){return x.e==='falta'||x.e==='distinto';};
   var fp=meta.p||(mal(P)?P.debe||[]:P.nuevo),fc=meta.c||(mal(C)?C.debe||[]:C.nuevo),mP=u.mP,mC=u.mC;
-  if(mP!=='CODIGO COMPARTIDO')mP=!fp.length?'SIN CODIGO':rnIgual(fp,P.base)?'CONFORME':CAMBIO.indexOf(mP)>=0?mP:meta.p?'CORREGIR CODIGO':'ACTUALIZAR CODIGO';
+  if(mP!=='CODIGO COMPARTIDO')mP=!fp.length?'SIN CODIGO':rnIgual(fp,P.base)&&!P.mal?'CONFORME':CAMBIO.indexOf(mP)>=0?mP:meta.p?'CORREGIR CODIGO':'ACTUALIZAR CODIGO';
   var bien=(C.e==='pasado'||C.e==='igual')&&!meta.c;
   if(!fc.length)mC=bien?mC:'SIN CODIGO';
   else if(rnIgual(fc,C.base))mC=bien&&CAMBIO.indexOf(mC)<0||['DISTINTO TITULAR','INCOMPLETO'].indexOf(mC)>=0?mC:faltaUno?'INCOMPLETO':mC==='CONFORME'?mC:tit&&tit.length&&!tit.some(function(c){return fc.indexOf(c)>=0;})?'DISTINTO TITULAR':'CONFORME';
