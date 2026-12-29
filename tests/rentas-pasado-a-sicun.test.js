@@ -131,6 +131,11 @@ z=c0('CONFORME',['5'],{},['7'],true);assert.equal(z.estado,'igual');}           
 x=cx('CORREGIR CÓDIGO','CONFORME',['200',[]],['8','',[['1','']]],['200','',[['1','']]],{campo:['8',1,['200']]});assert.equal(x.estado,'otro');assert.match(x.extra[0],/campo de predio.*8 figura.*su predio es 200/);assert.deepEqual(j(x.excel),['CORREGIR CÓDIGO','ACTUALIZAR CÓDIGO','P: 200 C: 8','luego']);
 x=cx('SIN CÓDIGO','SIN CÓDIGO',['',[]],['8','',[['1','']]],['','',[['1','']]],{campo:['8',0,['200']]});assert.equal(x.estado,'revisar');assert.match(x.extra[0],/mismos apellidos/);assert.deepEqual(j(x.excel),['CORREGIR CÓDIGO','SIN CÓDIGO','P: 200','luego']);
 x=cx('CORREGIR CÓDIGO','CONFORME',['200',[]],A,A,{});assert.equal(x.estado,'falta');assert.equal(x.excel,null);assert.deepEqual(j(T.rnParaPredios([x])),[[crc(1),'100','200',['5']]]);}
+// El número es el mismo, pero estaba escrito con comillas: CORREGIR está bien; solo avisa si en SICUN sigue así
+{const C='000000000000"0000000200 "',ver=(b,n,mC)=>T.rnCruzar(T.rnUnidades([[K,'REVISADO POR','PREDIO','CONTRIBUYENTE','CÓDIGO CORRECTO','OBSERVACIONES'],[crc(1),'ANA','CORREGIR CÓDIGO',mC||'CONFORME','P: 0000000200','']]),T.rnRepartir([{tipo:'UA',sector:'15011004',dia:'261201',mapa:T.rnMapa([fila(1,b,'5')])},{tipo:'UA',sector:'15011004',dia:'261223',mapa:T.rnMapa([fila(1,n,'5')])}]))[0];
+let x=ver(C,'0000000200');assert.equal(x.estado,'pasado');assert.equal(x.excel,null);
+x=ver(C,C);assert.equal(x.estado,'revisar');assert.match(x.extra.join(),/sigue escrito con comillas/);assert.equal(x.excel,null);
+x=ver('100','0000000200');assert.equal(x.estado,'pasado');}
 // Sin reporte nuevo no se acusa nada
 assert.equal(T.rnCruzar(units,T.rnRepartir([{tipo:'UA',sector:'15011004',dia:'261201',mapa:lado(5)}]))[1].estado,'sinreporte');
 // Lo que publica el script de Rentas da el mismo resultado que el Excel
